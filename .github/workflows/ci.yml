@@ -271,7 +271,12 @@ jobs:
   # FromSnapshot на malformed-входе — легальный исход; краш = находка ASan.
   fuzz:
     name: fuzz (Ubuntu · Clang · libFuzzer+ASan)
-    runs-on: ubuntu-latest
+    # Пин ubuntu-24.04, а не latest: apt.llvm.org не публикует репозиторий
+    # для свежего релиза (resolute/26.04 → 404 на llvm-toolchain-*-19, apt-get
+    # update падает до компиляции; первый красный прогон 2026-12-10). Поднять
+    # пин вместе с появлением нужной llvm-toolchain-линейки либо уйти со
+    # скрипта llvm.sh на другой источник clang 19.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v7
