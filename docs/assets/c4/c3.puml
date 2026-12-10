@@ -29,7 +29,7 @@ package "Core" {
 
 package "App" {
   package "Controller" as Ctrl {
-    rectangle "SessionState\n(Graph + Chronicle)" as Session
+    rectangle "SessionState\n(Graph + Chronicle\n+ allowed_cycles + file_path)" as Session
   }
   rectangle "CommandChronicle\n(variant AnyCommand, курсор bookmark)" as Chron
   rectangle "Команды\n(Add/Delete/Move/Change Cmd)" as Cmd
@@ -38,12 +38,14 @@ package "App" {
 package "UI" {
   rectangle "MainWindow\n(ResyncScene, reconcile по id)" as Win
   rectangle "CanvasView" as Canvas
-  rectangle "Сцена: NodeItem / RelationItem" as Items
+  rectangle "Сцена: NodeItem (тень хаба)\n/ RelationItem" as Items
+  rectangle "Firefly\n(жест пометки цикла, R21)" as Fly
   rectangle "Диалоги\n(Add/Open Node/Relation)" as Dlg
 }
 
 package "Storage" {
   rectangle "JsonStorage" as JsonS
+  rectangle "FileDoc\n(snapshot + allowed_cycles)" as FDoc
 }
 
 Win --> Ctrl : действие пользователя
@@ -52,31 +54,23 @@ Session --> Chron : хранит
 Chron --> Cmd : Do / Undo
 Cmd --> Graph : command-мутации
 Session --> Graph : хранит
-Ctrl --> Algo : запросы анализа (циклы, R20)
+Ctrl --> Algo : запросы анализа (циклы R20, хабы)
 Ctrl --> JsonS : сохранение/загрузка
-Win --> Ctrl : NodeView / RelationView
+Win --> Ctrl : NodeView / RelationView / HubHints
 Win --> Items : reconcile (Change-in-place)
+Win --> Fly : жизненный цикл светлячка
 Canvas --> Win : жесты (double-click, drag)
 Dlg --> Win : принятые значения
-JsonS --> Snapshot
+JsonS --> FDoc : Save / Load
+FDoc --> Snapshot
 
 legend bottom
-  Состояние на 2026-10-12:
-  Graph хранит модель и инварианты
-  CommandChronicle летопись команд с курсором:
-  undo/redo двигают bookmark, вариант AnyCommand.
-  Controller единственный посредник UI↔Graph:
-  мутации только через команды (инвариант 7),
-  чтение — через DTO NodeView/RelationView.
-  UI MainWindow + CanvasView; ResyncScene
-  сопоставляет сцену с read-моделью по id и
-  обновляет живые айтемы через Change-in-place.
-  Algorithms: DFS, циклы (R20).
-  Layout: Сугияма планируется; 
-
-  Зависимости читателей: Layout и Algorithms —
-  клиенты Graph, Graph о них не знает (защита
-  от God Object: Graph отвечает только за
-  корректное состояние).
+  Состояние на 2026-12-10. Graph хранит модель и инварианты. CommandChronicle — летопись команд с курсором: undo/redo двигают bookmark, вариант AnyCommand.
+  Controller — единственный посредник UI↔Graph: мутации только через команды (инвариант 7), чтение — через DTO NodeView/RelationView.
+  UI: MainWindow + CanvasView; ResyncScene сопоставляет сцену с read-моделью по id и обновляет живые айтемы через Change-in-place.
+  Algorithms: FindCycleHints (циклы R20), FindHubHints (хабы, ADR-004; петля даёт 1 к степени). Тень хаба живёт на NodeItem, MainWindow обновляет её через HubHints.
+  allowed_cycles: владение сессией, pull-фильтрация при мутациях, пометка жестом Firefly (R21); сериализуются в FileDoc вместе со snapshot.
+  Layout: Сугияма планируется (этап 3); research — WeightedBarycenter поверх. Зависимости читателей: Layout и Algorithms — клиенты Graph,
+  Graph о них не знает (защита от God Object: Graph отвечает только за корректное состояние).
 end legend
 @enduml
