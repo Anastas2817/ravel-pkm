@@ -61,19 +61,18 @@ Dlg --> Win : принятые значения
 JsonS --> Snapshot
 
 legend bottom
-  Состояние на 2026-10-28 (v0.2.0, базовый UI закрыт):
-  Graph — хранит модель и инварианты; единая точка
-  удаления Delete(node_ids, rel_ids) с каскадом.
-  CommandChronicle — летопись команд с курсором:
+  Состояние на 2026-10-12:
+  Graph хранит модель и инварианты
+  CommandChronicle летопись команд с курсором:
   undo/redo двигают bookmark, вариант AnyCommand.
-  Controller — единственный посредник UI↔Graph:
+  Controller единственный посредник UI↔Graph:
   мутации только через команды (инвариант 7),
   чтение — через DTO NodeView/RelationView.
-  UI — MainWindow + CanvasView; ResyncScene
+  UI MainWindow + CanvasView; ResyncScene
   сопоставляет сцену с read-моделью по id и
   обновляет живые айтемы через Change-in-place.
-  Layout и Algorithms — планируются (этап 3+);
-  Layout: Сугияма; Algorithms: DFS, циклы (R20).
+  Algorithms: DFS, циклы (R20).
+  Layout: Сугияма планируется; 
 
   Зависимости читателей: Layout и Algorithms —
   клиенты Graph, Graph о них не знает (защита

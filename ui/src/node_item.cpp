@@ -80,12 +80,12 @@ void NodeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option
 
   // shadow
   if (shadow_ > 0) {
-    const qreal k = shadow_;
+    const quint8 k = shadow_ * 2;
     const QRectF base = rect_.translated(3.0 * k, 3.0 * k);
     constexpr QColor kShadowColor(64, 64, 64);
     painter->save();
     painter->setPen(Qt::NoPen);
-    const int blur = static_cast<int>(4.0 * k);
+    const int blur = static_cast<int>(4 * k);
     for (int i = blur; i >= 0; --i) {
       QColor c = kShadowColor;
       c.setAlphaF(0.35 * (1.0 - qreal(i) / (blur + 1)));
