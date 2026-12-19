@@ -39,7 +39,7 @@ using RelationId = std::uint64_t;
 }
 
 [[nodiscard]] constexpr bool IsValidCounter(std::uint64_t id, std::uint64_t mx) {
-  return 0 < id <= mx;
+  return id >= 1 && id <= mx;
 }
 
 class Node;
