@@ -1,5 +1,6 @@
 #include "graph.hpp"
 
+#include <cassert>
 #include <unordered_set>
 
 namespace ravel {
@@ -7,13 +8,13 @@ namespace ravel {
 NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
   // validate
   if (!ontology_node_.contains(type)) {
-    throw std::invalid_argument("Graph::AddNode tried to create node with non-existent type");
+    throw std::invalid_argument("Graph::AddNode non-existent type");
   }
-  if (size <= 0) {
-    throw std::invalid_argument("Graph::AddNode tried to create node with non-positive size");
+  if (!IsValidSize(size)) {
+    throw std::invalid_argument("Graph::AddNode non-positive size");
   }
-  if (next_id_node_ > kMaxEntities) {
-    throw std::invalid_argument("Graph::AddNode tried to create node with id > kMaxEntities");
+  if (!IsValidCounter(next_id_node_, kMaxEntities)) {
+    throw std::invalid_argument("Graph::AddNode id > kMaxEntities");
   }
 
   // apply
@@ -36,14 +37,13 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
                        const std::string& description, double size) {
   // validate
   if (!HasNode(id)) {
-    throw std::invalid_argument("Graph::ChangeNode tried to change non-existent Node");
+    throw std::invalid_argument("Graph::ChangeNode non-existent Node");
   }
   if (!ontology_node_.contains(type)) {
-    throw std::invalid_argument("Graph::ChangeNode tried to change Node with non-existent type");
+    throw std::invalid_argument("Graph::ChangeNode non-existent type");
   }
-  if (!std::isfinite(size) || size <= 0) {
-    throw std::invalid_argument(
-        "Graph::ChangeNode tried to change Node with non-positive/inf size");
+  if (!IsValidSize(size)) {
+    throw std::invalid_argument("Graph::ChangeNode non-positive/inf size");
   }
 
   // apply
@@ -71,20 +71,16 @@ bool Graph::HasRelation(RelationId id) const noexcept {
 RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::string description) {
   // validate
   if (!ontology_relation_.contains(type)) {
-    throw std::invalid_argument(
-        "Graph::AddRelation tried to create relation with non-existent type");
+    throw std::invalid_argument("Graph::AddRelation non-existent type");
   }
   if (!HasNode(from)) {
-    throw std::invalid_argument(
-        "Graph::AddRelation tried to create relation with non-existent node from");
+    throw std::invalid_argument("Graph::AddRelation non-existent node from");
   }
   if (!HasNode(to)) {
-    throw std::invalid_argument(
-        "Graph::AddRelation tried to create relation with non-existent node to");
+    throw std::invalid_argument("Graph::AddRelation non-existent node to");
   }
-  if (next_id_relation_ > kMaxEntities) {
-    throw std::invalid_argument(
-        "Graph::AddRelation tried to create relation with id > kMaxEntities");
+  if (!IsValidCounter(next_id_relation_, kMaxEntities)) {
+    throw std::invalid_argument("Graph::AddRelation id > kMaxEntities");
   }
 
   // apply
@@ -101,11 +97,10 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
                                const std::string& description) {
   // validate
   if (!HasRelation(id)) {
-    throw std::invalid_argument("Graph::ChangeRelation tried to change non-existent Relation");
+    throw std::invalid_argument("Graph::ChangeRelation non-existent Relation");
   }
   if (!ontology_relation_.contains(type)) {
-    throw std::invalid_argument(
-        "Graph::ChangeRelation tried to change Relation with non-existent type");
+    throw std::invalid_argument("Graph::ChangeRelation non-existent type");
   }
 
   // apply
@@ -121,12 +116,10 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
                                                   const std::string& type) const {
   // validate
   if (!HasNode(from) || !HasNode(to)) {
-    throw std::invalid_argument(
-        "Graph::ResolveRelationId tried to access Relation with non-existent from/to");
+    throw std::invalid_argument("Graph::ResolveRelationId non-existent from/to");
   }
   if (!ontology_relation_.contains(type)) {
-    throw std::invalid_argument(
-        "Graph::ResolveRelationId tried to access Relation with non-existent type");
+    throw std::invalid_argument("Graph::ResolveRelationId non-existent type");
   }
 
   // apply
@@ -145,30 +138,26 @@ NodeId Graph::AddNodeWithRelations(std::string title, const std::string& type,
                                    std::string description, double size) {
   // validate
   if (!ontology_node_.contains(type)) {
-    throw std::invalid_argument(
-        "Graph::AddNodeWithRelations tried to create node with non-existent type");
+    throw std::invalid_argument("Graph::AddNodeWithRelations non-existent type");
   }
-  if (size <= 0) {
-    throw std::invalid_argument(
-        "Graph::AddNodeWithRelations tried to create node with non-positive size");
+  if (!IsValidSize(size)) {
+    throw std::invalid_argument("Graph::AddNodeWithRelations non-positive size");
   }
   for (const std::pair<NodeId, std::string>& from : froms) {
     if (!HasNode(from.first) || (!ontology_relation_.contains(from.second))) {
-      throw std::invalid_argument("Graph::AddNodeWithRelations wrong from");
+      throw std::invalid_argument("Graph::AddNodeWithRelations non-existent from");
     }
   }
   for (const std::pair<NodeId, std::string>& to : tos) {
     if (!HasNode(to.first) || (!ontology_relation_.contains(to.second))) {
-      throw std::invalid_argument("Graph::AddNodeWithRelations wrong to");
+      throw std::invalid_argument("Graph::AddNodeWithRelations non-existent to");
     }
   }
-  if (next_id_node_ > kMaxEntities) {
-    throw std::invalid_argument(
-        "Graph::AddNodeWithRelations tried to create node with id > kMaxEntities");
+  if (!IsValidCounter(next_id_node_, kMaxEntities)) {
+    throw std::invalid_argument("Graph::AddNodeWithRelations next_id_node > kMaxEntities");
   }
-  if ((next_id_relation_ + froms.size() + tos.size()) > kMaxEntities) {
-    throw std::invalid_argument(
-        "Graph::AddNodeWithRelations tried to create relation with id > kMaxEntities");
+  if (!IsValidCounter(next_id_relation_ + froms.size() + tos.size(), kMaxEntities)) {
+    throw std::invalid_argument("Graph::AddNodeWithRelations next_id_relation > kMaxEntities");
   }
 
   // apply
@@ -185,7 +174,7 @@ NodeId Graph::AddNodeWithRelations(std::string title, const std::string& type,
 std::set<NodeId> Graph::GetNeighbors(NodeId id) const {
   // validate
   if (!HasNode(id)) {
-    throw std::invalid_argument("Graph::GetNeighbors tried to access non-existent Node");
+    throw std::invalid_argument("Graph::GetNeighbors non-existent Node");
   }
 
   // apply
@@ -203,9 +192,8 @@ std::set<NodeId> Graph::GetNeighbors(NodeId id) const {
 }
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
-  if (!HasNode(id) || !std::isfinite(pos.x_) || !std::isfinite(pos.y_)) {
-    throw std::invalid_argument(
-        "Graph::MoveNode tried to access non-existent Node or move to nan/inf");
+  if (!HasNode(id) || !IsValidPosition(pos.x_, pos.y_)) {
+    throw std::invalid_argument("Graph::MoveNode non-existent Node or move to nan/inf");
   }
   std::optional<Position> prev_pos = positions_[id - 1];
   positions_[id - 1] = pos;
@@ -218,14 +206,14 @@ std::vector<RelationId> Graph::Delete(const std::vector<NodeId>& node_ids,
   std::set<NodeId> unique_n;
   for (const NodeId id : node_ids) {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::Delete tried to delete non-existent Node");
+      throw std::invalid_argument("Graph::Delete non-existent Node");
     }
     unique_n.insert(id);
   }
   std::set<RelationId> unique_r;
   for (const RelationId id : rel_ids) {
     if (!HasRelation(id)) {
-      throw std::invalid_argument("Graph::Delete tried to delete non-existent Relation");
+      throw std::invalid_argument("Graph::Delete non-existent Relation");
     }
     unique_r.insert(id);
   }
@@ -302,17 +290,13 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
 Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     const GraphSnapshot& src) {
   // validate
-  if (src.next_id_node > kMaxEntities) {
-    throw std::runtime_error("Graph::FromSnapshot next_id_node > limit = 1 000 000");
+  if (!IsValidCounter(src.next_id_node, kMaxEntities)) {
+    throw std::runtime_error("Graph::FromSnapshot next_id_node > limit = 1 000 000 or = 0");
   }
-  if (src.next_id_relation > kMaxEntities) {
-    throw std::runtime_error("Graph::FromSnapshot next_id_relation > limit = 1 000 000");
+  if (!IsValidCounter(src.next_id_relation, kMaxEntities)) {
+    throw std::runtime_error("Graph::FromSnapshot next_id_relation > limit = 1 000 000 or = 0");
   }
 
-  if (src.next_id_node == 0 || src.next_id_relation == 0) {
-    throw std::runtime_error(
-        "Graph::FromSnapshot Graph with next_id_node = 0 or next_id_relation = 0");
-  }
   if (src.next_id_node == 1 && src.nodes.empty() && src.next_id_relation == 1 &&
       src.relations.empty()) {
     // Ontology must survive the empty-entities shortcut: a file can carry
@@ -338,46 +322,44 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
   for (const Node& i : src.nodes) {
     // invariant 5
     if (!src.ontology_node.contains(i.type())) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add node with non-existent type");
+      throw std::runtime_error("Graph::FromSnapshot node with non-existent type");
     }
     // invariant 1
     if (i.id() == 0 || !alive_nodes.insert(i.id()).second) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add node with id = 0 or repeated id");
+      throw std::runtime_error("Graph::FromSnapshot node with id = 0 or repeated id");
     }
     if (i.id() >= src.next_id_node) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add node with id >= next_id");
+      throw std::runtime_error("Graph::FromSnapshot node with id >= next_id");
     }
-    if (i.size() <= 0 || !std::isfinite(i.size())) {
-      throw std::runtime_error(
-          "Graph::FromSnapshot tried to add node with non-positive/nan/inf size");
+    if (!IsValidSize(i.size())) {
+      throw std::runtime_error("Graph::FromSnapshot node with non-positive/nan/inf size");
     }
   }
   std::unordered_set<RelationId> alive_relations;
   for (const Relation& i : src.relations) {
     // invariant 5
     if (!src.ontology_relation.contains(i.type())) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add relation with non-existent type");
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent type");
     }
     // invariant 4
     if (alive_nodes.count(i.from()) != 1) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add relation with non-existent from");
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent from");
     }
     if (alive_nodes.count(i.to()) != 1) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add relation with non-existent to");
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent to");
     }
     // invariant 1
     if (i.id() == 0 || !alive_relations.insert(i.id()).second) {
-      throw std::runtime_error(
-          "Graph::FromSnapshot tried to add relation with id = 0 or repeated id");
+      throw std::runtime_error("Graph::FromSnapshot relation with id = 0 or repeated id");
     }
     if (i.id() >= src.next_id_relation) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add relation with id >= next_id");
+      throw std::runtime_error("Graph::FromSnapshot relation with id >= next_id");
     }
   }
 
   for (const std::optional<Position>& pos : src.positions) {
     if ((pos != std::nullopt) && (!std::isfinite(pos->x_) || !std::isfinite(pos->y_))) {
-      throw std::runtime_error("Graph::FromSnapshot tried to add node with nan/inf position");
+      throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
     }
   }
   // apply

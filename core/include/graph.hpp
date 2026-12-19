@@ -1,10 +1,8 @@
 #ifndef RAVEL_CORE_INCLUDE_GRAPH_HPP_
 #define RAVEL_CORE_INCLUDE_GRAPH_HPP_
 
-#include <algorithm>
-#include <cassert>
-#include <cctype>
-#include <cmath>
+#include "validation.hpp"
+
 #include <concepts>
 #include <cstdint>
 #include <map>
@@ -13,7 +11,6 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -23,32 +20,19 @@ namespace ravel {
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
 
-[[nodiscard]] constexpr bool IsHexDigit(char c) noexcept {
-  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-}
-[[nodiscard]] constexpr bool IsValidHexColor(std::string_view color) noexcept {
-  return color.size() == 7 && color[0] == '#' &&
-         std::all_of(color.begin() + 1, color.end(), IsHexDigit);
-}
-[[nodiscard]] constexpr bool IsValidShape(std::string_view shape) {
-  return ((shape == "rect") || (shape == "oval") || (shape == "rounded_rect"));
-}
-
 class NodeType {  // DTO
  public:
   NodeType(std::string color, std::string shape, std::string frame_color)
       : color_(IsValidHexColor(color)
                    ? std::move(color)
-                   : throw std::invalid_argument(
-                         "NodeType::NodeType tried to create NodeType with non-valid color")),
-        shape_(IsValidShape(shape) ? std::move(shape)
-                                   : throw std::invalid_argument(
-                                         "NodeType tried to create NodeType with non-valid shape")),
+                   : throw std::invalid_argument("NodeType::NodeType non-valid color")),
+        shape_(IsValidShape(shape)
+                   ? std::move(shape)
+                   : throw std::invalid_argument("NodeType::NodeType non-valid shape")),
         frame_color_(
             IsValidHexColor(frame_color)
                 ? std::move(frame_color)
-                : throw std::invalid_argument(
-                      "NodeType::NodeType tried to create NodeType with non-valid frame_color")) {
+                : throw std::invalid_argument("NodeType::NodeType non-valid frame_color")) {
   }
 
   [[nodiscard]] const std::string& color() const noexcept {
@@ -76,10 +60,8 @@ class Node {  // DTO
         type_(std::move(type)),
         title_(std::move(title)),
         description_(std::move(description)),
-        size_((size > 0 && std::isfinite(size))
-                  ? size
-                  : throw std::invalid_argument(
-                        "Node::Node tried to create Node with non-positive size")) {
+        size_(IsValidSize(size) ? size
+                                : throw std::invalid_argument("Node::Node non-positive size")) {
   }
 
   [[nodiscard]] NodeId id() const noexcept {
@@ -118,10 +100,6 @@ class Node {  // DTO
   double size_ = 1;
 };
 
-[[nodiscard]] constexpr bool IsValidArrow(std::string_view arrow) {
-  return (arrow == "solid" || arrow == "dashed" || arrow == "dotted");
-}
-
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
@@ -131,12 +109,10 @@ class RelationType {  // DTO
   RelationType(std::string color, std::string arrow, bool symmetric, bool transitive)
       : color_(IsValidHexColor(color)
                    ? std::move(color)
-                   : throw std::invalid_argument("RelationType::RelationType tried to create "
-                                                 "RelationType with non-valid color")),
+                   : throw std::invalid_argument("RelationType::RelationType non-valid color")),
         arrow_(IsValidArrow(arrow)
                    ? std::move(arrow)
-                   : throw std::invalid_argument("RelationType::RelationType tried to create "
-                                                 "RelationType with non-valid arrow")),
+                   : throw std::invalid_argument("RelationType::RelationType non-valid arrow")),
         symmetric_(symmetric),
         transitive_(transitive) {
   }
@@ -218,18 +194,6 @@ struct Position {  // DTO
   // note to rule 18.
 };
 
-struct GraphSnapshot {
-  std::map<std::string, NodeType> ontology_node;
-  std::map<std::string, RelationType> ontology_relation;
-
-  std::vector<Node> nodes;
-  std::vector<Relation> relations;
-  std::vector<std::optional<Position>> positions;
-
-  NodeId next_id_node = 1;
-  RelationId next_id_relation = 1;
-};
-
 class Graph {
  public:
   [[nodiscard]] NodeId next_id_node() const noexcept {
@@ -254,7 +218,7 @@ class Graph {
   void AddNodeType(std::string name, std::string color, std::string shape,
                    std::string frame_color) {
     if (ontology_node_.contains(name)) {
-      throw std::invalid_argument("Graph::AddNodeType tried to add the same NodeType");
+      throw std::invalid_argument("Graph::AddNodeType NodeType already exists");
     }
     ontology_node_.try_emplace(
         std::move(name), NodeType(std::move(color), std::move(shape), std::move(frame_color)));
@@ -262,7 +226,7 @@ class Graph {
   void AddRelationType(std::string name, std::string color, std::string arrow, bool symmetric,
                        bool transitive) {
     if (ontology_relation_.contains(name)) {
-      throw std::invalid_argument("Graph::AddRelationType tried to add the same RelationType");
+      throw std::invalid_argument("Graph::AddRelationType RelationType already exists");
     }
     ontology_relation_.try_emplace(
         std::move(name), RelationType(std::move(color), std::move(arrow), symmetric, transitive));
@@ -276,13 +240,13 @@ class Graph {
 
   [[nodiscard]] const Node& GetNode(NodeId id) const {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetNode tried to access non-existent Node");
+      throw std::invalid_argument("Graph::GetNode non-existent Node");
     }
     return nodes_[id - 1];
   }
   [[nodiscard]] std::optional<Position> GetPosition(NodeId id) const {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetPosition tried to access non-existent Node");
+      throw std::invalid_argument("Graph::GetPosition non-existent Node");
     }
     return positions_[id - 1];
   }
@@ -295,7 +259,7 @@ class Graph {
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
   [[nodiscard]] const Relation& GetRelation(RelationId id) const {
     if (!HasRelation(id)) {
-      throw std::invalid_argument("Graph::GetRelation tried to access non-existent Relation");
+      throw std::invalid_argument("Graph::GetRelation non-existent Relation");
     }
     return relations_[id - 1];
   }
@@ -345,7 +309,7 @@ class Graph {
    */
   [[nodiscard]] const std::vector<RelationId>& GetIncidentRelations(NodeId id) const {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetIncidentRelations tried to access non-existent Node");
+      throw std::invalid_argument("Graph::GetIncidentRelations non-existent Node");
     }
     return access_.at(id);
   }

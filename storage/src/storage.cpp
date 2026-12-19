@@ -4,6 +4,9 @@
 
 #include "storage.hpp"
 
+#include "graph.hpp"
+#include "validation.hpp"
+
 #include <algorithm>
 
 #include <nlohmann/json.hpp>

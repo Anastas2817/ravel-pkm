@@ -1,7 +1,7 @@
 #ifndef RAVEL_STORAGE_INCLUDE_STORAGE_HPP_
 #define RAVEL_STORAGE_INCLUDE_STORAGE_HPP_
 
-#include "graph.hpp"
+#include "validation.hpp"
 
 #include <cstdint>
 #include <istream>

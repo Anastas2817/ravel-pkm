@@ -28,6 +28,7 @@
 #include "command.hpp"
 #include "graph.hpp"
 #include "storage.hpp"
+#include "validation.hpp"
 
 #include <algorithm>
 #include <cstddef>
