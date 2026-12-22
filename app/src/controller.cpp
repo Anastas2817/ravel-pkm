@@ -219,7 +219,7 @@ std::vector<uint8_t> Controller::HubHints() const {
 
 ControllerResult Controller::AddNodeType(std::string name, std::string color, std::string shape,
                                          std::string frame_color) {
-  s_.g.AddNodeType(name, color, shape, frame_color);
+  s_.g.AddNodeType(std::move(name), std::move(color), std::move(shape), std::move(frame_color));
   return {};
 }
 
