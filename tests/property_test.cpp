@@ -26,6 +26,7 @@
 // (implementation.md R14, «политика позиций»), санкционный обход.
 
 #include "command.hpp"
+#include "controller.hpp"
 #include "graph.hpp"
 #include "storage.hpp"
 #include "validation.hpp"
@@ -33,6 +34,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <vector>
 
@@ -259,6 +262,169 @@ void RunFuzz(std::uint32_t seed) {
 TEST(GraphProperty, RandomSequencesFullUndoRedoRoundTrip) {
   for (std::uint32_t seed = 1; seed <= 25; ++seed) {
     RunFuzz(seed);
+  }
+}
+
+struct ControllerState {
+  std::vector<ravel::app::NodeView> nodes;
+  std::vector<ravel::app::RelationView> relations;
+  std::vector<std::string> node_types;
+  std::vector<std::string> relation_types;
+};
+
+ControllerState Capture(const ravel::app::Controller& c) {
+  return {c.Nodes(), c.Relations(), c.NodeTypeNames(), c.RelationTypeNames()};
+}
+
+bool operator==(const ControllerState& a, const ControllerState& b) {
+  const auto nodes_equal = [](const ravel::app::NodeView& x, const ravel::app::NodeView& y) {
+    return x.id == y.id && x.title == y.title && x.description == y.description &&
+           x.size == y.size && x.position == y.position && x.type == y.type && x.color == y.color &&
+           x.shape == y.shape && x.frame_color == y.frame_color;
+  };
+  const auto relations_equal = [](const ravel::app::RelationView& x,
+                                  const ravel::app::RelationView& y) {
+    return x.id == y.id && x.from == y.from && x.to == y.to && x.description == y.description &&
+           x.type == y.type && x.color == y.color && x.arrow == y.arrow &&
+           x.symmetric == y.symmetric;
+  };
+  return a.node_types == b.node_types && a.relation_types == b.relation_types &&
+         std::equal(a.nodes.begin(), a.nodes.end(), b.nodes.begin(), b.nodes.end(), nodes_equal) &&
+         std::equal(a.relations.begin(), a.relations.end(), b.relations.begin(), b.relations.end(),
+                    relations_equal);
+}
+
+template <typename Id>
+std::vector<Id> RandomVictims(std::vector<Id> live, Rng& rng) {
+  std::vector<Id> victims;
+  const std::size_t count = 1 + rng.Below(3);
+  for (std::size_t k = 0; k < count && !live.empty(); ++k) {
+    const std::size_t index = rng.Below(live.size());
+    victims.push_back(live[index]);
+    live.erase(live.begin() + static_cast<std::ptrdiff_t>(index));
+  }
+  return victims;
+}
+
+std::vector<ravel::NodeId> LiveNodeIds(const ravel::app::Controller& c) {
+  std::vector<ravel::NodeId> ids;
+  for (const auto& node : c.Nodes()) {
+    ids.push_back(node.id);
+  }
+  return ids;
+}
+
+std::vector<ravel::RelationId> LiveRelationIds(const ravel::app::Controller& c) {
+  std::vector<ravel::RelationId> ids;
+  for (const auto& relation : c.Relations()) {
+    ids.push_back(relation.id);
+  }
+  return ids;
+}
+
+void RunControllerFuzz(std::uint32_t seed) {
+  Rng rng(seed);
+  const std::filesystem::path source =
+      std::filesystem::temp_directory_path() /
+      ("ravel_controller_property_" + std::to_string(seed) + ".json");
+  {
+    ravel::Graph g;
+    g.AddNodeType("nt", "#112233", "rect", "#445566");
+    g.AddRelationType("rt", "#112233", "solid", false, true);
+    std::ofstream out(source, std::ios::binary);
+    ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+  }
+
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(source).has_value());
+  std::error_code ec;
+  std::filesystem::remove(source, ec);
+  const ControllerState initial = Capture(c);
+  std::size_t executed = 0;
+
+  constexpr int kOps = 100;
+  for (int step = 0; step < kOps; ++step) {
+    const std::size_t dice = rng.Below(100);
+    ravel::app::CommandResult result;
+    if (dice < 20) {
+      result = c.AddNode("node-" + std::to_string(step), "nt", "description", 1.0 + step,
+                         ravel::Position{rng.Coord(), rng.Coord()});
+    } else if (dice < 35) {
+      const auto nodes = LiveNodeIds(c);
+      if (nodes.empty()) {
+        continue;
+      }
+      result = c.AddRelation(nodes[rng.Below(nodes.size())], nodes[rng.Below(nodes.size())], "rt",
+                             "relation-" + std::to_string(step));
+    } else if (dice < 50) {
+      const auto nodes = LiveNodeIds(c);
+      if (nodes.empty()) {
+        continue;
+      }
+      result = c.Delete(RandomVictims(nodes, rng), {});
+    } else if (dice < 60) {
+      const auto relations = LiveRelationIds(c);
+      if (relations.empty()) {
+        continue;
+      }
+      result = c.Delete({}, RandomVictims(relations, rng));
+    } else if (dice < 70) {
+      const auto nodes = LiveNodeIds(c);
+      const auto relations = LiveRelationIds(c);
+      if (nodes.empty() && relations.empty()) {
+        continue;
+      }
+      result = c.Delete(
+          nodes.empty() ? std::vector<ravel::NodeId>{} : RandomVictims(nodes, rng),
+          relations.empty() ? std::vector<ravel::RelationId>{} : RandomVictims(relations, rng));
+    } else if (dice < 80) {
+      const auto nodes = LiveNodeIds(c);
+      if (nodes.empty()) {
+        continue;
+      }
+      result = c.MoveNode(nodes[rng.Below(nodes.size())], {rng.Coord(), rng.Coord()});
+    } else if (dice < 90) {
+      const auto nodes = c.Nodes();
+      if (nodes.empty()) {
+        continue;
+      }
+      const auto& node = nodes[rng.Below(nodes.size())];
+      result = c.ChangeNode(node.id, "changed-" + std::to_string(step), node.type,
+                            "changed-description-" + std::to_string(step), 2.0 + step);
+    } else {
+      const auto relations = c.Relations();
+      if (relations.empty()) {
+        continue;
+      }
+      const auto& relation = relations[rng.Below(relations.size())];
+      result =
+          c.ChangeRelation(relation.id, relation.type, "changed-relation-" + std::to_string(step));
+    }
+    ASSERT_TRUE(result.has_value()) << "seed " << seed << " op " << step;
+    ++executed;
+  }
+
+  const ControllerState before_undo = Capture(c);
+  for (std::size_t i = 0; i < executed; ++i) {
+    ASSERT_TRUE(c.Undo().has_value()) << "undo seed " << seed << " step " << i;
+  }
+  EXPECT_TRUE(Capture(c) == initial) << "полный undo контроллера, seed " << seed;
+  const auto undo_at_bottom = c.Undo();
+  ASSERT_FALSE(undo_at_bottom.has_value());
+  EXPECT_EQ(undo_at_bottom.error(), ravel::app::CommandError::NothingToUndo);
+
+  for (std::size_t i = 0; i < executed; ++i) {
+    ASSERT_TRUE(c.Redo().has_value()) << "redo seed " << seed << " step " << i;
+  }
+  EXPECT_TRUE(Capture(c) == before_undo) << "полный redo контроллера, seed " << seed;
+  const auto redo_at_top = c.Redo();
+  ASSERT_FALSE(redo_at_top.has_value());
+  EXPECT_EQ(redo_at_top.error(), ravel::app::CommandError::NothingToRedo);
+}
+
+TEST(ControllerProperty, RandomSequencesFullUndoRedo) {
+  for (std::uint32_t seed = 1; seed <= 10; ++seed) {
+    RunControllerFuzz(seed);
   }
 }
 

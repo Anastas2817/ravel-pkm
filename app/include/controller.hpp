@@ -29,6 +29,13 @@ struct NodeView {  // DTO
   std::string frame_color;
 };
 
+struct NodeTypeView {  // DTO
+  std::string name;
+  std::string color;
+  std::string shape;
+  std::string frame_color;
+};
+
 struct RelationView {
   ravel::RelationId id;
   ravel::NodeId from;
@@ -76,6 +83,9 @@ class Controller {
     s_.allowed_cycles.push_back(hint);
   }
   std::vector<std::uint8_t> HubHints() const;
+
+  ControllerResult AddNodeType(std::string name, std::string color, std::string shape,
+                               std::string frame_color);
 
  private:
   struct SessionState {

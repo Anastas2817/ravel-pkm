@@ -31,10 +31,13 @@ class ControllerIoTest : public ::testing::Test {
     fs::remove(good_path_, ec);
     fs::remove(good_path_.string() + ".tmp", ec);
     fs::remove(source_path_, ec);
+    fs::remove(rename_path_.string() + ".tmp", ec);
+    fs::remove_all(rename_path_, ec);
   }
 
   fs::path good_path_ = fs::temp_directory_path() / "ravel_ctrl_good.json";
   fs::path source_path_ = fs::temp_directory_path() / "ravel_ctrl_source.json";
+  fs::path rename_path_ = fs::temp_directory_path() / "ravel_ctrl_rename_target";
 };
 
 // Готовит файл с графом, в котором есть онтология (тип "nt"): контроллеру
@@ -140,6 +143,41 @@ TEST_F(ControllerIoTest, SaveAsToMissingDirectoryReturnsIoError) {
   ASSERT_FALSE(fs::exists(no_such_dir, ec));
 }
 
+TEST_F(ControllerIoTest, SaveAsSerializationFailureReturnsIoErrorAndRemovesTemp) {
+  ravel::app::Controller c;
+  // nlohmann::json строго проверяет UTF-8 при dump(): это детерминированно
+  // загоняет SaveAs в catch без платформенных привилегий и моков файловой системы.
+  ASSERT_TRUE(c.AddNodeType(std::string{"bad\xff"}, "#112233", "rect", "#445566").has_value());
+
+  const auto res = c.SaveAs(good_path_);
+  ASSERT_FALSE(res.has_value());
+  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  std::error_code ec;
+  EXPECT_FALSE(fs::exists(good_path_, ec));
+  EXPECT_FALSE(fs::exists(good_path_.string() + ".tmp", ec));
+  // Неудачный SaveAs не должен запоминать целевой путь.
+  const auto save_res = c.Save();
+  ASSERT_FALSE(save_res.has_value());
+  EXPECT_EQ(save_res.error(), ravel::app::ControllerError::NoPath);
+}
+
+TEST_F(ControllerIoTest, SaveAsRenameFailureReturnsIoErrorAndRemovesTemp) {
+  ravel::app::Controller c;
+  // Временный файл создаётся рядом, но rename файл -> существующий каталог
+  // гарантированно завершается ошибкой и на Windows, и на POSIX.
+  ASSERT_TRUE(fs::create_directory(rename_path_));
+
+  const auto res = c.SaveAs(rename_path_);
+  ASSERT_FALSE(res.has_value());
+  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  std::error_code ec;
+  EXPECT_TRUE(fs::is_directory(rename_path_, ec));
+  EXPECT_FALSE(fs::exists(rename_path_.string() + ".tmp", ec));
+  const auto save_res = c.Save();
+  ASSERT_FALSE(save_res.has_value());
+  EXPECT_EQ(save_res.error(), ravel::app::ControllerError::NoPath);
+}
+
 // Протокол команд поверх загруженной сессии: Execute → Undo → Redo →
 // Undo, затем дно стека. Open сбрасывает летопись (свежая сессия — один
 // undo после одного AddNode, второй — NothingToUndo).
@@ -180,10 +218,9 @@ TEST(ControllerReadApi, FreshControllerIsEmpty) {
   EXPECT_TRUE(c.NodeTypeNames().empty());
 }
 
-/*
-TEST(ControllerReadApi, HubHintsEmptyOnFreshController) {
+TEST(ControllerReadApi, HubHintsHasOnlySentinelOnFreshController) {
   ravel::app::Controller c;
-  EXPECT_TRUE(c.HubHints().empty());
+  EXPECT_EQ(c.HubHints(), (std::vector<std::uint8_t>{0}));
 }
 
 TEST_F(ControllerIoTest, HubHintsReflectAddedRelations) {
@@ -217,7 +254,6 @@ TEST_F(ControllerIoTest, HubHintsRecalculatedAfterUndo) {
   ASSERT_TRUE(c.Undo().has_value());
   EXPECT_EQ(c.HubHints()[1], 0);
 }
-*/
 
 TEST_F(ControllerIoTest, NodeTypeNamesFromOntology) {
   WriteGraphWithTwoNodeTypes(good_path_);
@@ -363,6 +399,40 @@ TEST_F(ControllerIoTest, RelationsReturnsLiveRelationsInAscendingIdOrder) {
   EXPECT_EQ(relations[2].to, 1);
 }
 
+TEST_F(ControllerIoTest, FindRelationReturnsMatchAndNulloptForUnknownId) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("A", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("B", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt", "why").has_value());
+
+  const auto found = c.FindRelation(1);
+  ASSERT_TRUE(found.has_value());
+  EXPECT_EQ(found->from, 1);
+  EXPECT_EQ(found->to, 2);
+  EXPECT_EQ(found->description, "why");
+  EXPECT_FALSE(c.FindRelation(42).has_value());
+}
+
+TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("A", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("B", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("C", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(2, 3, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(3, 1, "rt").has_value());
+
+  const auto hints = c.CycleHints();
+  ASSERT_EQ(hints.size(), 1);
+  EXPECT_EQ(hints.front(), (std::vector<ravel::RelationId>{1, 2, 3}));
+  c.MarkCycleAllowed(hints.front());
+  EXPECT_TRUE(c.CycleHints().empty());
+}
+
 TEST_F(ControllerIoTest, RelationsFollowsDeleteAndUndo) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
@@ -437,6 +507,17 @@ TEST_F(ControllerIoTest, ChangeNodeUpdatesFieldsVisibleViaNodes) {
   EXPECT_EQ(nodes.front().title, "renamed");
   EXPECT_EQ(nodes.front().description, "details");
   EXPECT_EQ(nodes.front().size, 2);
+}
+
+TEST_F(ControllerIoTest, ChangeNodeNoOpDoesNotAddUndoStep) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("n", "nt", "details", 2).has_value());
+
+  ASSERT_TRUE(c.ChangeNode(1, "n", "nt", "details", 2).has_value());
+  ASSERT_TRUE(c.Undo().has_value());
+  EXPECT_TRUE(c.Nodes().empty());
 }
 
 // Style fields of NodeView are derived from the node's type, so a type
@@ -555,6 +636,19 @@ TEST_F(ControllerIoTest, ChangeRelationUndoRestoresPreviousType) {
   ASSERT_EQ(relations.size(), 1);
   EXPECT_EQ(relations.front().type, "rt");
   EXPECT_EQ(relations.front().description, "");
+}
+
+TEST_F(ControllerIoTest, ChangeRelationNoOpDoesNotAddUndoStep) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("A", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("B", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt", "why").has_value());
+
+  ASSERT_TRUE(c.ChangeRelation(1, "rt", "why").has_value());
+  ASSERT_TRUE(c.Undo().has_value());
+  EXPECT_TRUE(c.Relations().empty());
 }
 
 TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {

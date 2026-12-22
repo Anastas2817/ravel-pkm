@@ -217,4 +217,10 @@ std::vector<uint8_t> Controller::HubHints() const {
   return FindHubHints(s_.g);
 }
 
+ControllerResult Controller::AddNodeType(std::string name, std::string color, std::string shape,
+                                         std::string frame_color) {
+  s_.g.AddNodeType(name, color, shape, frame_color);
+  return {};
+}
+
 }  // namespace ravel::app

@@ -1225,3 +1225,38 @@ TEST(StorageLoad, StrangePosition) {
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
 }
+
+namespace {
+
+GraphSnapshot StorageSnapshotWithTypes() {
+  GraphSnapshot src;
+  src.ontology_node.emplace("nt", NodeType("#112233", "rect", "#445566"));
+  src.ontology_relation.emplace("rt", RelationType("#112233", "solid", false, true));
+  return src;
+}
+
+class FailingOutputBuffer : public std::streambuf {
+ protected:
+  std::streamsize xsputn(const char*, std::streamsize) override {
+    return 0;
+  }
+  int overflow(int) override {
+    return std::char_traits<char>::eof();
+  }
+};
+
+}  // namespace
+
+TEST(StorageLoadSave, AllowedCyclesRoundTrip) {
+  const std::vector<std::vector<RelationId>> cycles{{1, 2, 3}, {7, 8}};
+  std::stringstream stream;
+  JsonStorage::Save({StorageSnapshotWithTypes(), cycles}, stream);
+  const auto doc = JsonStorage::Load(stream);
+  EXPECT_EQ(doc.allowed_cycles, cycles);
+}
+
+TEST(StorageSave, WriteFailureAfterSerializationThrows) {
+  FailingOutputBuffer buffer;
+  std::ostream out(&buffer);
+  EXPECT_THROW(JsonStorage::Save({StorageSnapshotWithTypes(), {}}, out), std::runtime_error);
+}
