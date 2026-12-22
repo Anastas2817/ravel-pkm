@@ -14,6 +14,71 @@
 
 namespace ravel::ui {
 
+class NodeItem::ShadowItem : public QGraphicsObject {
+ public:
+  ShadowItem() {
+    setAcceptedMouseButtons(Qt::NoButton);
+  }
+
+  void SetRect(const QRectF& rect) {
+    prepareGeometryChange();
+    rect_ = rect;
+    update();
+  }
+
+  void SetShape(const std::string& shape) {
+    shape_ = shape;
+    update();
+  }
+
+  void SetShadowSize(quint8 shadow) {
+    prepareGeometryChange();
+    shadow_ = shadow;
+    setVisible(shadow_ > 0);
+    update();
+  }
+
+  QRectF boundingRect() const override {
+    const qreal spread = 12.0 * shadow_;
+    return rect_.adjusted(-spread, -spread, spread, spread);
+  }
+
+  void paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*) override {
+    if (shadow_ == 0) {
+      return;
+    }
+    const qreal spread = 12.0 * shadow_;
+    const int layers = 12 * shadow_;
+    constexpr QColor kShadowColor(64, 64, 64);
+
+    painter->save();
+    painter->setPen(Qt::NoPen);
+    painter->setRenderHint(QPainter::Antialiasing);
+    for (int i = layers; i >= 0; --i) {
+      const qreal progress = qreal(i) / layers;
+      const qreal offset = spread * progress;
+      QColor color = kShadowColor;
+      color.setAlphaF(0.12 * (1.0 - progress));
+      painter->setBrush(color);
+
+      const QRectF rect = rect_.adjusted(-offset, -offset, offset, offset);
+      if (shape_ == "rect") {
+        painter->drawRect(rect);
+      } else if (shape_ == "rounded_rect") {
+        painter->drawRoundedRect(rect, 10, 10);
+      } else if (shape_ == "oval") {
+        painter->drawEllipse(rect);
+      }
+    }
+    painter->restore();
+  }
+
+ private:
+  QRectF rect_;
+  std::string shape_;
+  quint8 shadow_ = 0;
+};
+
 NodeItem::NodeItem(std::uint64_t id, QString title, QString type, double size, const QRectF& rect,
                    QString color, std::string shape, QString frame_color, QGraphicsItem* parent)
     : QGraphicsObject(parent),
@@ -29,6 +94,21 @@ NodeItem::NodeItem(std::uint64_t id, QString title, QString type, double size, c
   this->setFlag(QGraphicsItem::ItemSendsGeometryChanges);
   setFlag(QGraphicsItem::ItemIsSelectable);
   this->setAcceptHoverEvents(true);
+
+  shadow_item_ = new ShadowItem;
+  shadow_item_->SetRect(rect_);
+  shadow_item_->SetShape(shape_);
+  shadow_item_->setPos(pos());
+  shadow_item_->setZValue(-2);
+}
+
+NodeItem::~NodeItem() {
+  if (shadow_item_) {
+    if (QGraphicsScene* scene = shadow_item_->scene()) {
+      scene->removeItem(shadow_item_);
+    }
+    delete shadow_item_;
+  }
 }
 
 void NodeItem::SetRect(const QRectF& r, double size) {
@@ -38,15 +118,12 @@ void NodeItem::SetRect(const QRectF& r, double size) {
   prepareGeometryChange();
   rect_ = r;
   size_ = size;
+  shadow_item_->SetRect(rect_);
   update();
 }
 
 QRectF NodeItem::boundingRect() const {
-  if (shadow_ == 0) {
-    return rect_;
-  }
-  const qreal k = shadow_;
-  return rect_.adjusted(0, 0, 3.0 * k + 4.0 * k, 3.0 * k + 4.0 * k);
+  return rect_;
 }
 
 QPointF NodeItem::AnchorTowards(const QPointF& other_center) const {
@@ -78,23 +155,6 @@ void NodeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option
     }
   };
 
-  // shadow
-  if (shadow_ > 0) {
-    const quint8 k = shadow_ * 2;
-    const QRectF base = rect_.translated(3.0 * k, 3.0 * k);
-    constexpr QColor kShadowColor(64, 64, 64);
-    painter->save();
-    painter->setPen(Qt::NoPen);
-    const int blur = static_cast<int>(4 * k);
-    for (int i = blur; i >= 0; --i) {
-      QColor c = kShadowColor;
-      c.setAlphaF(0.35 * (1.0 - qreal(i) / (blur + 1)));
-      painter->setBrush(c);
-      draw_shape(base.adjusted(0, 0, i, i));
-    }
-    painter->restore();
-  }
-
   // shape
   painter->setBrush(QColor(color_));
   painter->setPen(QColor(frame_color_));
@@ -118,7 +178,13 @@ void NodeItem::Change(const QString& title, const QString& type, const QString& 
   color_ = color;
   shape_ = shape;
   frame_color_ = frame_color;
+  shadow_item_->SetShape(shape_);
   update();
+}
+
+void NodeItem::SetShadowSize(quint8 overflow) {
+  shadow_ = overflow;
+  shadow_item_->SetShadowSize(shadow_);
 }
 
 QVariant NodeItem::itemChange(GraphicsItemChange change, const QVariant& value) {
@@ -127,7 +193,19 @@ QVariant NodeItem::itemChange(GraphicsItemChange change, const QVariant& value) 
   // the scene from inside the change-negotiation phase makes the scene drop
   // or defer those repaint requests (stale arrows, smear trails).
   if (change == ItemPositionHasChanged) {
+    if (shadow_item_) {
+      shadow_item_->setPos(pos());
+    }
     emit Moved(id_, pos());
+  } else if (change == ItemSceneChange && shadow_item_) {
+    if (QGraphicsScene* old_scene = shadow_item_->scene()) {
+      old_scene->removeItem(shadow_item_);
+    }
+    if (auto* new_scene = value.value<QGraphicsScene*>()) {
+      new_scene->addItem(shadow_item_);
+      shadow_item_->setPos(pos());
+      shadow_item_->setZValue(-2);
+    }
   }
   return QGraphicsObject::itemChange(change, value);
 }

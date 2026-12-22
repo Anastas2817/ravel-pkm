@@ -3,6 +3,7 @@
 
 #include <QGraphicsLineItem>
 #include <QGraphicsObject>
+#include <QPointer>
 #include <QString>
 #include <cstdint>
 #include <string>
@@ -15,6 +16,8 @@ class NodeItem : public QGraphicsObject {
  public:
   NodeItem(std::uint64_t id, QString title, QString type, double size, const QRectF& rect,
            QString color, std::string shape, QString frame_color, QGraphicsItem* parent = nullptr);
+
+  ~NodeItem() override;
 
   std::uint64_t id() const {
     return id_;
@@ -37,11 +40,7 @@ class NodeItem : public QGraphicsObject {
   // at the border instead of being hidden under the node.
   [[nodiscard]] QPointF AnchorTowards(const QPointF& other_center) const;
 
-  void SetShadowSize(quint8 overflow) {
-    prepareGeometryChange();
-    shadow_ = overflow;
-    update();
-  }
+  void SetShadowSize(quint8 overflow);
   [[nodiscard]] quint8 shadow() const {
     return shadow_;
   }
@@ -58,6 +57,8 @@ class NodeItem : public QGraphicsObject {
   void mouseMoveEvent(QGraphicsSceneMouseEvent* e) override;
 
  private:
+  class ShadowItem;
+
   std::uint64_t id_;
   QString title_;
   double size_;
@@ -70,6 +71,7 @@ class NodeItem : public QGraphicsObject {
   QPointF drag_start_;
   QRectF rect_;
   QGraphicsLineItem* rel_ = nullptr;
+  QPointer<ShadowItem> shadow_item_;
 
   quint8 shadow_ = 0;
 };
