@@ -18,12 +18,19 @@ class AddNodeDialog : public QDialog {
   [[nodiscard]] QString title() const;
   [[nodiscard]] QString description() const;
   [[nodiscard]] double size() const;
+  void AddNodeType(const QString& name);
+
+ signals:
+  void NodeTypeRequested();
 
  private:
+  void OnTypeActivated(int index);
+
   QComboBox* type_;
   QLineEdit* title_;
   QPlainTextEdit* description_;
   QDoubleSpinBox* size_;
+  int previous_type_index_ = 0;
 };
 
 }  // namespace ravel::ui

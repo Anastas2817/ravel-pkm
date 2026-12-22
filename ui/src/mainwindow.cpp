@@ -1,6 +1,7 @@
 #include "mainwindow.hpp"
 
 #include "add_node_dialog.hpp"
+#include "add_node_type_dialog.hpp"
 #include "add_relation_dialog.hpp"
 #include "firefly.hpp"
 #include "node_item.hpp"
@@ -293,6 +294,27 @@ void MainWindow::OnSceneDoubleClick(QPointF pos) {
     AddNodeDialog dlg(ToQStringList(controller_.NodeTypeNames()), this);
     dlg.setWindowOpacity(0.9);
     dlg.setWindowTitle(tr("Новое понятие"));
+    connect(&dlg, &AddNodeDialog::NodeTypeRequested, this, [&dlg, this] {
+      AddNodeTypeDialog type_dlg({"rect", "rounded_rect", "oval"}, &dlg);
+      type_dlg.setWindowTitle(tr("Новый тип узла"));
+      if (type_dlg.exec() != QDialog::Accepted) {
+        return;
+      }
+      const QString name = type_dlg.name().trimmed();
+      if (name.isEmpty()) {
+        QMessageBox::warning(&dlg, tr("Ошибка создания"), tr("Название типа не может быть пустым."));
+        return;
+      }
+      try {
+        [[maybe_unused]] const auto result =
+            controller_.AddNodeType(name.toStdString(), type_dlg.color().name().toStdString(),
+                                    type_dlg.shape().toStdString(),
+                                    type_dlg.frame_color().name().toStdString());
+        dlg.AddNodeType(name);
+      } catch (const std::exception& e) {
+        QMessageBox::warning(&dlg, tr("Ошибка создания"), QString::fromUtf8(e.what()));
+      }
+    });
     if (dlg.exec() != QDialog::Accepted) {
       return;
     }
