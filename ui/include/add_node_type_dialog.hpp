@@ -1,8 +1,8 @@
 #ifndef RAVEL_UI_INCLUDE_ADD_NODETYPE_DIALOG_HPP_
 #define RAVEL_UI_INCLUDE_ADD_NODETYPE_DIALOG_HPP_
 
-#include <QComboBox>
 #include <QColor>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLineEdit>

@@ -302,14 +302,14 @@ void MainWindow::OnSceneDoubleClick(QPointF pos) {
       }
       const QString name = type_dlg.name().trimmed();
       if (name.isEmpty()) {
-        QMessageBox::warning(&dlg, tr("Ошибка создания"), tr("Название типа не может быть пустым."));
+        QMessageBox::warning(&dlg, tr("Ошибка создания"),
+                             tr("Название типа не может быть пустым."));
         return;
       }
       try {
-        [[maybe_unused]] const auto result =
-            controller_.AddNodeType(name.toStdString(), type_dlg.color().name().toStdString(),
-                                    type_dlg.shape().toStdString(),
-                                    type_dlg.frame_color().name().toStdString());
+        [[maybe_unused]] const auto result = controller_.AddNodeType(
+            name.toStdString(), type_dlg.color().name().toStdString(),
+            type_dlg.shape().toStdString(), type_dlg.frame_color().name().toStdString());
         dlg.AddNodeType(name);
       } catch (const std::exception& e) {
         QMessageBox::warning(&dlg, tr("Ошибка создания"), QString::fromUtf8(e.what()));
