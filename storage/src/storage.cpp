@@ -14,6 +14,29 @@
 using nlohmann::json;
 
 namespace ravel {
+namespace {
+
+std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value) {
+  std::vector<std::vector<RelationId>> allowed_cycles;
+  for (const json& el : value) {
+    if (!el.is_array()) {
+      throw std::runtime_error("JsonStorage::Load: allowed_cycles el must be array");
+    }
+    std::vector<RelationId> cycle;
+    cycle.reserve(el.size());
+    for (const json& item : el) {
+      if (!item.is_number_unsigned()) {
+        throw std::runtime_error(
+            "JsonStorage::Load: RelationId in allowed_cycles must be non-negative integer");
+      }
+      cycle.push_back(item.get<RelationId>());
+    }
+    allowed_cycles.push_back(std::move(cycle));
+  }
+  return allowed_cycles;
+}
+
+}  // namespace
 
 void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   if (!out) {
@@ -157,22 +180,8 @@ FileDoc JsonStorage::Load(std::istream& in) {
       }
     }
 
-    std::vector<std::vector<RelationId>> allowed_cycles;
-    for (const json& el : j.at("allowed_cycles")) {
-      if (!el.is_array()) {
-        throw std::runtime_error("JsonStorage::Load: allowed_cycles el must be array");
-      }
-      std::vector<RelationId> cycle;
-      cycle.reserve(el.size());
-      for (const json& item : el) {
-        if (!item.is_number_unsigned()) {
-          throw std::runtime_error(
-              "JsonStorage::Load: RelationId in allowed_cycles must be non-negative integer");
-        }
-        cycle.push_back(item.get<RelationId>());
-      }
-      allowed_cycles.push_back(std::move(cycle));
-    }
+    const std::vector<std::vector<RelationId>> allowed_cycles =
+        ParseAllowedCycles(j.at("allowed_cycles"));
 
     if (!in) {
       throw std::runtime_error("JsonStorage::Load: stream error");
