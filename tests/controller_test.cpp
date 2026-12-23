@@ -188,7 +188,7 @@ TEST_F(ControllerIoTest, CommandFlowAfterOpen) {
   ASSERT_TRUE(open_res.has_value())
       << "open error=" << (open_res ? -1 : static_cast<int>(open_res.error()));
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 1, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 0, "rt").has_value());
   ASSERT_TRUE(c.Delete({}, {1}).has_value());
   ASSERT_TRUE(c.Undo().has_value());  // delete отменён
   ASSERT_TRUE(c.Undo().has_value());  // relation убран
@@ -218,41 +218,41 @@ TEST(ControllerReadApi, FreshControllerIsEmpty) {
   EXPECT_TRUE(c.NodeTypeNames().empty());
 }
 
-TEST(ControllerReadApi, HubHintsHasOnlySentinelOnFreshController) {
+TEST(ControllerReadApi, HubHintsIsEmptyOnFreshController) {
   ravel::app::Controller c;
-  EXPECT_EQ(c.HubHints(), (std::vector<std::uint8_t>{0}));
+  EXPECT_TRUE(c.HubHints().empty());
 }
 
 TEST_F(ControllerIoTest, HubHintsReflectAddedRelations) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
-  ASSERT_TRUE(c.AddNode("hub", "nt").has_value());  // id 1
+  ASSERT_TRUE(c.AddNode("hub", "nt").has_value());  // id 0
   for (int i = 0; i < 6; ++i) {
     ASSERT_TRUE(c.AddNode("leaf", "nt").has_value());
-    ASSERT_TRUE(c.AddRelation(1, static_cast<ravel::NodeId>(i + 2), "rt").has_value());
+    ASSERT_TRUE(c.AddRelation(0, static_cast<ravel::NodeId>(i + 1), "rt").has_value());
   }
   // Плотная проекция: hints[id] = перелёт за порог (0 = не хаб).
   const std::vector<std::uint8_t> hints = c.HubHints();
-  ASSERT_EQ(hints.size(), 8);
-  EXPECT_EQ(hints[1], 1);  // перелёт за порог 6 — ровно 1
-  EXPECT_EQ(hints[2], 0);  // листья не хабы
+  ASSERT_EQ(hints.size(), 7);
+  EXPECT_EQ(hints[0], 1);  // перелёт за порог 6 — ровно 1
+  EXPECT_EQ(hints[1], 0);  // листья не хабы
 }
 
 TEST_F(ControllerIoTest, HubHintsRecalculatedAfterUndo) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
-  ASSERT_TRUE(c.AddNode("hub", "nt").has_value());  // id 1
+  ASSERT_TRUE(c.AddNode("hub", "nt").has_value());  // id 0
   for (int i = 0; i < 6; ++i) {
     ASSERT_TRUE(c.AddNode("leaf", "nt").has_value());
-    ASSERT_TRUE(c.AddRelation(1, static_cast<ravel::NodeId>(i + 2), "rt").has_value());
+    ASSERT_TRUE(c.AddRelation(0, static_cast<ravel::NodeId>(i + 1), "rt").has_value());
   }
-  ASSERT_EQ(c.HubHints()[1], 1);
+  ASSERT_EQ(c.HubHints()[0], 1);
   // Pull-канал: undo убрал последнее ребро — подсказка пересчитывается
   // при следующем запросе, без push-уведомлений (R12).
   ASSERT_TRUE(c.Undo().has_value());
-  EXPECT_EQ(c.HubHints()[1], 0);
+  EXPECT_EQ(c.HubHints()[0], 0);
 }
 
 TEST_F(ControllerIoTest, NodeTypeNamesFromOntology) {
@@ -274,7 +274,7 @@ TEST_F(ControllerIoTest, NodesMapsNodeAndResolvedTypeFields) {
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
   const ravel::app::NodeView& v = nodes.front();
-  EXPECT_EQ(v.id, 1);
+  EXPECT_EQ(v.id, 0);
   EXPECT_EQ(v.title, "Title");
   EXPECT_EQ(v.description, "Desc");
   EXPECT_DOUBLE_EQ(v.size, 2.5);
@@ -319,9 +319,9 @@ TEST_F(ControllerIoTest, NodesReturnsLiveNodesInAscendingIdOrder) {
 
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 3);
-  EXPECT_EQ(nodes[0].id, 1);
-  EXPECT_EQ(nodes[1].id, 2);
-  EXPECT_EQ(nodes[2].id, 3);
+  EXPECT_EQ(nodes[0].id, 0);
+  EXPECT_EQ(nodes[1].id, 1);
+  EXPECT_EQ(nodes[2].id, 2);
 }
 
 TEST_F(ControllerIoTest, NodesFollowsDeleteAndUndo) {
@@ -331,11 +331,11 @@ TEST_F(ControllerIoTest, NodesFollowsDeleteAndUndo) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
 
-  ASSERT_TRUE(c.Delete({1}, {}).has_value());
+  ASSERT_TRUE(c.Delete({0}, {}).has_value());
   {
     const std::vector<ravel::app::NodeView> nodes = c.Nodes();
     ASSERT_EQ(nodes.size(), 1);
-    EXPECT_EQ(nodes.front().id, 2);
+    EXPECT_EQ(nodes.front().id, 1);
   }
   ASSERT_TRUE(c.Undo().has_value());
   EXPECT_EQ(c.Nodes().size(), 2);
@@ -347,7 +347,7 @@ TEST_F(ControllerIoTest, MoveNodeUpdatesPositionVisibleViaNodes) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt", "", 1, ravel::Position{1.0, 2.0}).has_value());
 
-  ASSERT_TRUE(c.MoveNode(1, ravel::Position{5.0, -3.0}).has_value());
+  ASSERT_TRUE(c.MoveNode(0, ravel::Position{5.0, -3.0}).has_value());
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
   ASSERT_TRUE(nodes.front().position.has_value());
@@ -360,7 +360,7 @@ TEST_F(ControllerIoTest, MoveNodeUndoRedoRoundTrip) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt", "", 1, ravel::Position{1.0, 2.0}).has_value());
 
-  ASSERT_TRUE(c.MoveNode(1, ravel::Position{5.0, -3.0}).has_value());
+  ASSERT_TRUE(c.MoveNode(0, ravel::Position{5.0, -3.0}).has_value());
   ASSERT_TRUE(c.Undo().has_value());
   {
     const std::vector<ravel::app::NodeView> nodes = c.Nodes();
@@ -382,21 +382,21 @@ TEST_F(ControllerIoTest, RelationsReturnsLiveRelationsInAscendingIdOrder) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddNode("C", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
   ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(2, 3, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(3, 1, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());
 
   const std::vector<ravel::app::RelationView> relations = c.Relations();
   ASSERT_EQ(relations.size(), 3);
   EXPECT_EQ(relations[0].id, 1);
-  EXPECT_EQ(relations[0].from, 1);
-  EXPECT_EQ(relations[0].to, 2);
+  EXPECT_EQ(relations[0].from, 0);
+  EXPECT_EQ(relations[0].to, 1);
   EXPECT_EQ(relations[1].id, 2);
-  EXPECT_EQ(relations[1].from, 2);
-  EXPECT_EQ(relations[1].to, 3);
+  EXPECT_EQ(relations[1].from, 1);
+  EXPECT_EQ(relations[1].to, 2);
   EXPECT_EQ(relations[2].id, 3);
-  EXPECT_EQ(relations[2].from, 3);
-  EXPECT_EQ(relations[2].to, 1);
+  EXPECT_EQ(relations[2].from, 2);
+  EXPECT_EQ(relations[2].to, 0);
 }
 
 TEST_F(ControllerIoTest, FindRelationReturnsMatchAndNulloptForUnknownId) {
@@ -405,12 +405,12 @@ TEST_F(ControllerIoTest, FindRelationReturnsMatchAndNulloptForUnknownId) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt", "why").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt", "why").has_value());
 
   const auto found = c.FindRelation(1);
   ASSERT_TRUE(found.has_value());
-  EXPECT_EQ(found->from, 1);
-  EXPECT_EQ(found->to, 2);
+  EXPECT_EQ(found->from, 0);
+  EXPECT_EQ(found->to, 1);
   EXPECT_EQ(found->description, "why");
   EXPECT_FALSE(c.FindRelation(42).has_value());
 }
@@ -422,9 +422,9 @@ TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddNode("C", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
   ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(2, 3, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(3, 1, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());
 
   const auto hints = c.CycleHints();
   ASSERT_EQ(hints.size(), 1);
@@ -440,9 +440,9 @@ TEST_F(ControllerIoTest, RelationsFollowsDeleteAndUndo) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddNode("C", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
   ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(2, 3, "rt").has_value());
-  ASSERT_TRUE(c.AddRelation(3, 1, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());
 
   ASSERT_TRUE(c.Delete({}, {2}).has_value());
   {
@@ -462,13 +462,13 @@ TEST_F(ControllerIoTest, DeleteMixedSelectionIsOneUndoStep) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddNode("C", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());  // id 1: touches node 2
-  ASSERT_TRUE(c.AddRelation(2, 3, "rt").has_value());  // id 2: touches node 2
-  ASSERT_TRUE(c.AddRelation(3, 1, "rt").has_value());  // id 3: survives node 2
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());  // id 1: touches node 1
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());  // id 2: touches node 1
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());  // id 3: survives node 1
 
-  // Selection: node 2 (cascade takes edges 1 and 2) + explicit edge 3,
+  // Selection: node 1 (cascade takes edges 1 and 2) + explicit edge 3,
   // whose endpoints survive on their own.
-  ASSERT_TRUE(c.Delete({2}, {3}).has_value());
+  ASSERT_TRUE(c.Delete({1}, {3}).has_value());
   EXPECT_EQ(c.Nodes().size(), 2);
   EXPECT_EQ(c.Relations().size(), 0);
 
@@ -501,7 +501,7 @@ TEST_F(ControllerIoTest, ChangeNodeUpdatesFieldsVisibleViaNodes) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt", "", 1).has_value());
 
-  ASSERT_TRUE(c.ChangeNode(1, "renamed", "nt", "details", 2).has_value());
+  ASSERT_TRUE(c.ChangeNode(0, "renamed", "nt", "details", 2).has_value());
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
   EXPECT_EQ(nodes.front().title, "renamed");
@@ -515,7 +515,7 @@ TEST_F(ControllerIoTest, ChangeNodeNoOpDoesNotAddUndoStep) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt", "details", 2).has_value());
 
-  ASSERT_TRUE(c.ChangeNode(1, "n", "nt", "details", 2).has_value());
+  ASSERT_TRUE(c.ChangeNode(0, "n", "nt", "details", 2).has_value());
   ASSERT_TRUE(c.Undo().has_value());
   EXPECT_TRUE(c.Nodes().empty());
 }
@@ -536,7 +536,7 @@ TEST_F(ControllerIoTest, ChangeNodeTypeChangeResolvesNewStyle) {
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
   EXPECT_EQ(c.Nodes().front().color, "#112233");
 
-  ASSERT_TRUE(c.ChangeNode(1, "n", "nt2", "", 1).has_value());
+  ASSERT_TRUE(c.ChangeNode(0, "n", "nt2", "", 1).has_value());
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
   EXPECT_EQ(nodes.front().type, "nt2");
@@ -551,7 +551,7 @@ TEST_F(ControllerIoTest, ChangeNodeUndoRedoRoundTrip) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt", "old", 1).has_value());
 
-  ASSERT_TRUE(c.ChangeNode(1, "renamed", "nt", "new", 3).has_value());
+  ASSERT_TRUE(c.ChangeNode(0, "renamed", "nt", "new", 3).has_value());
   ASSERT_TRUE(c.Undo().has_value());
   {
     const std::vector<ravel::app::NodeView> nodes = c.Nodes();
@@ -578,7 +578,7 @@ TEST_F(ControllerIoTest, ChangeNodeUnknownTypeThrowsThrough) {
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
-  EXPECT_THROW((void)c.ChangeNode(1, "n", "missing", "", 1), std::invalid_argument);
+  EXPECT_THROW((void)c.ChangeNode(0, "n", "missing", "", 1), std::invalid_argument);
   // Failed command must not have touched the node nor been pushed: the only
   // undoable step left is AddNode, and Undo removing the node proves it.
   EXPECT_EQ(c.Nodes().front().type, "nt");
@@ -606,7 +606,7 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
 
   ASSERT_TRUE(c.ChangeRelation(1, "rt2", "why").has_value());
   const std::vector<ravel::app::RelationView> relations = c.Relations();
@@ -618,8 +618,8 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
   EXPECT_EQ(rel.arrow, "dashed");
   EXPECT_TRUE(rel.symmetric);
   // Endpoints are immutable — ChangeRelation must not touch them.
-  EXPECT_EQ(rel.from, 1);
-  EXPECT_EQ(rel.to, 2);
+  EXPECT_EQ(rel.from, 0);
+  EXPECT_EQ(rel.to, 1);
 }
 
 TEST_F(ControllerIoTest, ChangeRelationUndoRestoresPreviousType) {
@@ -628,7 +628,7 @@ TEST_F(ControllerIoTest, ChangeRelationUndoRestoresPreviousType) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
 
   ASSERT_TRUE(c.ChangeRelation(1, "rt", "why").has_value());
   ASSERT_TRUE(c.Undo().has_value());
@@ -644,7 +644,7 @@ TEST_F(ControllerIoTest, ChangeRelationNoOpDoesNotAddUndoStep) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt", "why").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt", "why").has_value());
 
   ASSERT_TRUE(c.ChangeRelation(1, "rt", "why").has_value());
   ASSERT_TRUE(c.Undo().has_value());
@@ -657,7 +657,7 @@ TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
   EXPECT_THROW((void)c.ChangeRelation(1, "missing", ""), std::invalid_argument);
 }
 

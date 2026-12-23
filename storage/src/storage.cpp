@@ -104,13 +104,22 @@ FileDoc JsonStorage::Load(std::istream& in) {
   }
   try {
     json j = json::parse(in);
-    const std::uint64_t format_version = j.at("format_version");
-    if (format_version != kFormatVersion) {
+    const auto& fv = j.at("format_version");
+    if (!fv.is_number_unsigned() || fv != kFormatVersion) {
       throw std::runtime_error("JsonStorage::Load: wrong format_version");
     }
     GraphSnapshot g;
-    g.next_id_node = j.at("next_id_node").get<NodeId>();
-    g.next_id_relation = j.at("next_id_relation").get<RelationId>();
+    const auto& nn = j.at("next_id_node");
+    if (!nn.is_number_unsigned()) {
+      throw std::runtime_error("JsonStorage::Load: next_id_node < 0");
+    }
+    g.next_id_node = nn.get<NodeId>();
+
+    const auto& nr = j.at("next_id_relation");
+    if (!nr.is_number_unsigned()) {
+      throw std::runtime_error("JsonStorage::Load: next_id_relation < 0");
+    }
+    g.next_id_relation = nr.get<RelationId>();
     for (const json& el : j.at("node_types")) {
       const std::string name = el.at("name").get<std::string>();
       if (g.ontology_node.find(name) != g.ontology_node.end()) {
@@ -150,7 +159,19 @@ FileDoc JsonStorage::Load(std::istream& in) {
 
     std::vector<std::vector<RelationId>> allowed_cycles;
     for (const json& el : j.at("allowed_cycles")) {
-      allowed_cycles.push_back(el.get<std::vector<RelationId>>());
+      if (!el.is_array()) {
+        throw std::runtime_error("JsonStorage::Load: allowed_cycles el must be array");
+      }
+      std::vector<RelationId> cycle;
+      cycle.reserve(el.size());
+      for (const json& item : el) {
+        if (!item.is_number_unsigned()) {
+          throw std::runtime_error(
+              "JsonStorage::Load: RelationId in allowed_cycles must be non-negative integer");
+        }
+        cycle.push_back(item.get<RelationId>());
+      }
+      allowed_cycles.push_back(std::move(cycle));
     }
 
     if (!in) {

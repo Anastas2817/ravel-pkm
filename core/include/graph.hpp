@@ -194,6 +194,8 @@ struct Position {  // DTO
   // note to rule 18.
 };
 
+enum class LifeState : std::uint8_t { Dead, Restorable, Alive };
+
 class Graph {
  public:
   [[nodiscard]] NodeId next_id_node() const noexcept {
@@ -242,17 +244,18 @@ class Graph {
     if (!HasNode(id)) {
       throw std::invalid_argument("Graph::GetNode non-existent Node");
     }
-    return nodes_[id - 1];
+    return nodes_[id];
   }
   [[nodiscard]] std::optional<Position> GetPosition(NodeId id) const {
     if (!HasNode(id)) {
       throw std::invalid_argument("Graph::GetPosition non-existent Node");
     }
-    return positions_[id - 1];
+    return positions_[id];
   }
   NodeId AddNode(std::string title, std::string type, std::string description = "",
                  double size = 1);
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
+  /// @return the node as it was before the change (undo surface).
   Node ChangeNode(NodeId id, const std::string& title, const std::string& type,
                   const std::string& description, double size);
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "");
@@ -263,6 +266,7 @@ class Graph {
     }
     return relations_[id - 1];
   }
+  /// @return the node as it was before the change (undo surface).
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
   std::vector<RelationId> ResolveRelationIds(NodeId from, NodeId to, const std::string& type) const;
   // Composite convenience: AddNode + AddRelation(s) in one validated call.
@@ -274,6 +278,7 @@ class Graph {
                               const std::vector<std::pair<NodeId, std::string>>& froms,
                               const std::vector<std::pair<NodeId, std::string>>& tos,
                               std::string description = "", double size = 1);
+  /// @return previous position, or std::nullopt if the node had none.
   std::optional<Position> MoveNode(NodeId id, Position pos);
   // implementation.md ("Deletion contract" section) - idempotence for delete*
   //
@@ -311,7 +316,9 @@ class Graph {
     if (!HasNode(id)) {
       throw std::invalid_argument("Graph::GetIncidentRelations non-existent Node");
     }
-    return access_.at(id);
+    static const std::vector<RelationId> kNoRelations;
+    const auto it = access_.find(id);
+    return it == access_.end() ? kNoRelations : it->second;
   }
   // Undo surface (ADR-002, consequence 12). Ownership invariant: called
   // ONLY from the undo stack (App layer) — never directly from UI. The
@@ -334,8 +341,8 @@ class Graph {
   // loop — forwarding would move from it on the first call.
   template <LiveNodeCallback Fn>
   void ForEachLiveNode(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    for (const NodeId id : access_ | std::views::keys) {
-      if (!fn(nodes_[id - 1])) {
+    for (NodeId i = 0; i < next_id_node_; ++i) {
+      if (HasNode(i) && !fn(nodes_[i])) {
         return;
       }
     }
@@ -364,6 +371,9 @@ class Graph {
   // through the public delegates would re-enter Delete and recurse.
   void EraseRelations(const std::set<RelationId>& unique_ids);
 
+  std::vector<LifeState> node_states_;
+  std::vector<LifeState> relation_states_;
+
   std::map<std::string, NodeType> ontology_node_;
   std::map<std::string, RelationType> ontology_relation_;
 
@@ -372,10 +382,10 @@ class Graph {
   std::vector<Relation> relations_;  // Relations reference only existing nodes: from and to of
                                      // every live relation are live nodes.
 
-  // For any relation r and any node x: r is listed in `access_[x]` if and only if x is from or to
-  // of r, exactly once per endpoint (a self-loop is listed once). `access_` holds entries exactly
-  // for live nodes: every live node has an entry (possibly
-  // with an empty vector), no deleted node has one.
+  // Sparse index of live incident relations. For any live relation r and node x, r is listed in
+  // `access_[x]` if and only if x is from or to of r, exactly once per endpoint (a self-loop is
+  // listed once). A live node without incident relations has no entry; node_states_ alone defines
+  // node liveness.
   std::map<NodeId, std::vector<RelationId>>
       access_;  // deterministic is necessary for serialization
 
@@ -383,7 +393,7 @@ class Graph {
 
   // Ids are never reused; `next_id_node_` / `next_id_relation_` are strictly greater than all
   // existing ids of their kind.
-  NodeId next_id_node_ = 1;
+  NodeId next_id_node_ = 0;
   RelationId next_id_relation_ = 1;
 
   static constexpr std::uint64_t kMaxEntities = 1000000;

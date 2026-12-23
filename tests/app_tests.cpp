@@ -22,15 +22,16 @@ TEST(AddNodeCmd, DoUndoRedo) {
 
   ravel::app::AddNodeCmd cmd{.title = "Title", .type = "concept", .description = ""};
   ASSERT_TRUE(chronicle.Execute(cmd, g).has_value());
-  ASSERT_TRUE(g.HasNode(1));
+  ASSERT_TRUE(g.HasNode(0));
 
   ASSERT_TRUE(chronicle.Undo(g).has_value());
-  EXPECT_FALSE(g.HasNode(1));
+  EXPECT_FALSE(g.HasNode(0));
 
-  // Redo restores the same entity (soft-delete), not a new one.
+  // Redo restores the same entity (soft-delete), not a new one. NodeId 0
+  // must not be mistaken for the command's "not executed yet" sentinel.
   ASSERT_TRUE(chronicle.Redo(g).has_value());
-  ASSERT_TRUE(g.HasNode(1));
-  EXPECT_EQ(g.GetNode(1).title(), "Title");
+  ASSERT_TRUE(g.HasNode(0));
+  EXPECT_EQ(g.GetNode(0).title(), "Title");
 }
 
 TEST(AddRelationCmd, DoUndoRedo) {

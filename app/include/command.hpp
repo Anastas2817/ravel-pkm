@@ -4,9 +4,11 @@
 #include "graph.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -24,29 +26,30 @@ enum class CommandError : std::uint8_t {
 
 using CommandResult = std::expected<void, CommandError>;
 
-// Redo path: obtained_id != 0 means this command has been executed and
+// Redo path: an engaged obtained_id means this command has been executed and
 // undone before; re-executing restores the exact same entity (soft-delete,
 // ADR-002), it does NOT create a new one. Calling Do twice without an
 // intervening Undo is a stack-contract violation, caught by the Restore*
-// debug asserts.
+// debug asserts. NodeId 0 is valid and therefore cannot serve as a sentinel.
 struct AddNodeCmd {
   std::string title;
   std::string type;
   std::string description;
   double size = 1;
   Position initial_position{0.0, 0.0};  // helper without layout
-  ravel::NodeId obtained_id = 0;
+  std::optional<ravel::NodeId> obtained_id = std::nullopt;
   CommandResult Do(ravel::Graph& g) {
-    if (obtained_id == 0) {
+    if (!obtained_id.has_value()) {
       obtained_id = g.AddNode(title, type, description, size);
-      g.MoveNode(obtained_id, initial_position);  // helper without layout
+      g.MoveNode(*obtained_id, initial_position);  // helper without layout
     } else {
-      g.RestoreNodes({obtained_id});
+      g.RestoreNodes({*obtained_id});
     }
     return {};
   }
   CommandResult Undo(ravel::Graph& g) {
-    g.DeleteNodes({obtained_id});
+    assert(obtained_id.has_value());
+    g.DeleteNodes({*obtained_id});
     return {};
   }
 };

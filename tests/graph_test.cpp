@@ -17,17 +17,52 @@ using ravel::Relation;
 using ravel::RelationId;
 using ravel::RelationType;
 
-TEST(GraphAddNode, CreatesAccessEntryAndBumpsCounter) {
+TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", "rect", "#000000");
   const NodeId id = g.AddNode("Вещественная прямая", "model");
   EXPECT_THROW(g.AddNode("Сложение", "function"),
                std::invalid_argument);  // инвариант 5: тип есть в словаре
-  EXPECT_TRUE(g.HasNode(id));           // инвариант 3: запись в access_
+  EXPECT_EQ(id, 0);
+  EXPECT_TRUE(g.HasNode(id));
   EXPECT_EQ(g.GetNode(id).type(), "model");
   EXPECT_EQ(g.next_id_node(), id + 1);  // инвариант 1: счётчик выдал id
 
   EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), std::invalid_argument);
+}
+
+TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
+  Graph g;
+  EXPECT_FALSE(g.HasNode(0));
+  EXPECT_FALSE(g.HasNode(std::numeric_limits<NodeId>::max()));
+
+  g.AddNodeType("model", "#000000", "rect", "#000000");
+  const NodeId id = g.AddNode("Первый", "model");
+  const ravel::Position pos{10.0, 20.0};
+  g.MoveNode(id, pos);
+
+  EXPECT_EQ(g.GetNode(0).title(), "Первый");
+  EXPECT_EQ(g.GetPosition(0), std::optional<ravel::Position>(pos));
+  EXPECT_FALSE(g.HasNode(1));
+  EXPECT_FALSE(g.HasNode(std::numeric_limits<NodeId>::max()));
+}
+
+TEST(GraphSparseAccess, IsolatedNodeQueriesReturnEmpty) {
+  Graph g;
+  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddRelationType("is_a", "#000000", "solid", false, true);
+  const NodeId from = g.AddNode("A", "model");
+  const NodeId to = g.AddNode("B", "model");
+
+  EXPECT_TRUE(g.GetIncidentRelations(from).empty());
+  EXPECT_TRUE(g.GetNeighbors(from).empty());
+  EXPECT_TRUE(g.ResolveRelationIds(from, to, "is_a").empty());
+
+  g.DeleteNodes({from});
+  g.RestoreNodes({from});
+  EXPECT_TRUE(g.HasNode(from));
+  EXPECT_TRUE(g.GetIncidentRelations(from).empty());
+  EXPECT_TRUE(g.GetNeighbors(from).empty());
 }
 
 TEST(GraphAddRelation, CreatesAccessEntryCounter) {
@@ -62,7 +97,7 @@ TEST(GraphHasRelation, NegativeRelation) {
   EXPECT_TRUE(g.HasRelation(cur));
   EXPECT_FALSE(g.HasRelation(0));
   EXPECT_FALSE(g.HasRelation(999));
-  EXPECT_FALSE(g.HasNode(0));
+  EXPECT_TRUE(g.HasNode(0));
   EXPECT_FALSE(g.HasNode(999));
 }
 
@@ -247,14 +282,59 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
 TEST(GraphFromSnapshot, EmptySnapshot) {
   GraphSnapshot src;
   Graph g = Graph::FromSnapshot(src);
-  EXPECT_EQ(g.next_id_node(), 1);
+  EXPECT_EQ(g.next_id_node(), 0);
   EXPECT_EQ(g.next_id_relation(), 1);
   const std::map<std::string, NodeType> empty_node_type;
   EXPECT_EQ(g.ontology_node(), empty_node_type);
   const std::map<std::string, RelationType> empty_relation_type;
   EXPECT_EQ(g.ontology_relation(), empty_relation_type);
+  EXPECT_FALSE(g.HasNode(0));
   EXPECT_FALSE(g.HasNode(1));
   EXPECT_FALSE(g.HasRelation(1));
+}
+
+TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
+  GraphSnapshot src;
+  src.next_id_node = 1;
+  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.nodes.emplace_back(0, "Нулевой", "model");
+  const ravel::Position pos{3.0, 4.0};
+  src.positions.push_back(pos);
+
+  Graph g = Graph::FromSnapshot(src);
+  ASSERT_TRUE(g.HasNode(0));
+  EXPECT_EQ(g.GetNode(0).title(), "Нулевой");
+  EXPECT_EQ(g.GetPosition(0), std::optional<ravel::Position>(pos));
+  EXPECT_TRUE(g.GetIncidentRelations(0).empty());
+
+  const GraphSnapshot dest = g.ToSnapshot();
+  EXPECT_EQ(dest.next_id_node, 1);
+  EXPECT_EQ(dest.nodes, src.nodes);
+  EXPECT_EQ(dest.positions, src.positions);
+  EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest)));
+}
+
+TEST(GraphFromSnapshot, TypesOnlyEmptySnapshotRoundTrip) {
+  GraphSnapshot src;
+  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_relation.emplace("is_a", RelationType("#000000", "solid", false, true));
+
+  const GraphSnapshot dest = Graph::FromSnapshot(src).ToSnapshot();
+  EXPECT_EQ(dest.next_id_node, 0);
+  EXPECT_EQ(dest.next_id_relation, 1);
+  EXPECT_EQ(dest.ontology_node, src.ontology_node);
+  EXPECT_EQ(dest.ontology_relation, src.ontology_relation);
+  EXPECT_TRUE(dest.nodes.empty());
+  EXPECT_TRUE(dest.relations.empty());
+}
+
+TEST(GraphFromSnapshot, HistoricalDeadSlotCannotBeRestored) {
+  GraphSnapshot src;
+  src.next_id_node = 1;
+  Graph g = Graph::FromSnapshot(src);
+
+  ASSERT_FALSE(g.HasNode(0));
+  EXPECT_DEBUG_DEATH(g.RestoreNodes({0}), "Restorable");
 }
 
 TEST(GraphFromSnapshot, NextLessThanMaxId) {
@@ -509,12 +589,12 @@ TEST(GraphForEachLive, TryIterate) {
     return true;
   });
 
-  std::vector<NodeId> expected_live_node_id({1, 2, 3, 4, 6});
+  std::vector<NodeId> expected_live_node_id({0, 1, 2, 3, 5});
   std::vector<NodeId> expected_live_relation_id({1, 2, 3, 4, 6});
   EXPECT_EQ(live_node_ids, expected_live_node_id);
   EXPECT_EQ(live_relation_ids, expected_live_relation_id);
 
-  const NodeId search_for_id = 4;
+  const NodeId search_for_id = 3;
   Node search_for(0, "", "");
   src.ForEachLiveNode([&search_for_id, &search_for](const Node& node) {
     if (search_for_id == node.id()) {
@@ -539,8 +619,8 @@ TEST(GraphForEachLive, TryIterate) {
     }
   });
   EXPECT_EQ(search_for_r.id(), search_for_id_r);
-  EXPECT_EQ(search_for_r.from(), 1);
-  EXPECT_EQ(search_for_r.to(), 4);
+  EXPECT_EQ(search_for_r.from(), 0);
+  EXPECT_EQ(search_for_r.to(), 3);
   EXPECT_EQ(search_for_r.type(), "has_special_case");
 }
 
@@ -963,7 +1043,7 @@ GraphSnapshot SnapshotWithTypes() {
 
 Graph GraphAtNodeLimit() {
   auto src = SnapshotWithTypes();
-  src.next_id_node = kMaxEntities;
+  src.next_id_node = kMaxEntities - 1;
   return Graph::FromSnapshot(src);
 }
 
@@ -1024,12 +1104,12 @@ TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
 TEST(GraphValidation, NodeCounterLimitIsEnforced) {
   {
     auto g = GraphAtNodeLimit();
-    ASSERT_EQ(g.AddNode("last", "nt"), kMaxEntities);
+    ASSERT_EQ(g.AddNode("last", "nt"), kMaxEntities - 1);
     EXPECT_THROW(g.AddNode("overflow", "nt"), std::invalid_argument);
   }
   {
     auto g = GraphAtNodeLimit();
-    ASSERT_EQ(g.AddNodeWithRelations("last", "nt", {}, {}), kMaxEntities);
+    ASSERT_EQ(g.AddNodeWithRelations("last", "nt", {}, {}), kMaxEntities - 1);
     EXPECT_THROW(g.AddNodeWithRelations("overflow", "nt", {}, {}), std::invalid_argument);
   }
 }
@@ -1056,7 +1136,7 @@ TEST(GraphFromSnapshot, RejectsInvalidRelationCounterAndEntityCounters) {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(1, "n", "nt");
     src.positions.push_back(std::nullopt);
-    ExpectSnapshotError(src, "Graph::FromSnapshot Graph with next_id_node = 1 has nodes/relations");
+    ExpectSnapshotError(src, "Graph::FromSnapshot Graph with next_id_node = 0 has nodes/relations");
   }
   {
     auto src = SnapshotWithTypes();

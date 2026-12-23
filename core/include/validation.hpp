@@ -39,7 +39,7 @@ using RelationId = std::uint64_t;
 }
 
 [[nodiscard]] constexpr bool IsValidCounter(std::uint64_t id, std::uint64_t mx) {
-  return id >= 1 && id <= mx;
+  return id <= mx;
 }
 
 class Node;
@@ -56,7 +56,7 @@ struct GraphSnapshot {
   std::vector<Relation> relations;
   std::vector<std::optional<Position>> positions;
 
-  NodeId next_id_node = 1;
+  NodeId next_id_node = 0;
   RelationId next_id_relation = 1;
 };
 
