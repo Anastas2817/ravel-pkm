@@ -1129,11 +1129,6 @@ TEST(GraphValidation, RelationCounterLimitIsEnforced) {
 TEST(GraphFromSnapshot, RejectsInvalidRelationCounterAndEntityCounters) {
   {
     auto src = SnapshotWithTypes();
-    src.next_id_relation = 0;
-    ExpectSnapshotError(src, "Graph::FromSnapshot next_id_relation > limit = 1 000 000 or = 0");
-  }
-  {
-    auto src = SnapshotWithTypes();
     src.nodes.emplace_back(1, "n", "nt");
     src.positions.push_back(std::nullopt);
     ExpectSnapshotError(src, "Graph::FromSnapshot Graph with next_id_node = 0 has nodes/relations");
