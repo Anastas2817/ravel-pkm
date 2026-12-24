@@ -144,7 +144,7 @@ jobs:
           $(find core storage app ui tests -name '*.hpp' -o -name '*.cpp')
 
   architecture:
-    name: architecture (ui не включает graph.hpp напрямую)
+    name: architecture (ui не включает graph.hpp и algorithms.hpp напрямую)
     runs-on: ubuntu-latest
 
     steps:
