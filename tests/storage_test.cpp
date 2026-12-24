@@ -61,7 +61,7 @@ TEST(StorageLoadSave, ValidEmpty) {
   GraphSnapshot dest = JsonStorage::Load(saved).snapshot;
 
   const NodeId kStandardNodeIdValue = 0;      // implementation: R1/R2
-  const NodeId kStandardRelationIdValue = 1;  // implementation: R1/R2
+  const NodeId kStandardRelationIdValue = 0;  // implementation: R1/R2
   EXPECT_EQ(dest.next_id_node, kStandardNodeIdValue);
   EXPECT_EQ(dest.next_id_relation, kStandardRelationIdValue);
 }

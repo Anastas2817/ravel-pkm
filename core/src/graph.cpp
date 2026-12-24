@@ -53,15 +53,7 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
 }
 
 bool Graph::HasRelation(RelationId id) const noexcept {
-  const bool is_not_zombie =
-      (id >= 1) && (id < next_id_relation_) && (relations_[id - 1].id() == id);
-  if (!is_not_zombie) {
-    return false;
-  }
-  const NodeId from = relations_[id - 1].from();
-  const auto it = access_.find(from);
-  return it != access_.end() &&
-         std::find(it->second.begin(), it->second.end(), id) != it->second.end();
+  return id < next_id_relation_ && relation_states_[id] == LifeState::Alive;
 }
 
 RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::string description) {
@@ -75,13 +67,14 @@ RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::str
   if (!HasNode(to)) {
     throw std::invalid_argument("Graph::AddRelation non-existent node to");
   }
-  if (!IsValidCounter(next_id_relation_, kMaxEntities)) {
+  if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
     throw std::invalid_argument("Graph::AddRelation id > kMaxEntities");
   }
 
   // apply
   const RelationId id = next_id_relation_++;
   relations_.emplace_back(id, from, to, std::move(type), std::move(description));
+  relation_states_.push_back(LifeState::Alive);
   access_[from].push_back(id);
   if (to != from) {
     access_[to].push_back(id);
@@ -100,11 +93,11 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   }
 
   // apply
-  Relation src = relations_[id - 1];
+  Relation src = relations_[id];
   if (type == src.type() && description == src.description()) {
     return src;
   }
-  relations_[id - 1] = Relation(id, src.from(), src.to(), type, description);
+  relations_[id] = Relation(id, src.from(), src.to(), type, description);
   return src;
 }
 
@@ -124,7 +117,7 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
     return result;
   }
   for (const RelationId id : it->second) {
-    if (relations_[id - 1].to() == to && relations_[id - 1].type() == type) {
+    if (relations_[id].to() == to && relations_[id].type() == type) {
       result.push_back(id);
     }
   }
@@ -183,7 +176,7 @@ std::set<NodeId> Graph::GetNeighbors(NodeId id) const {
 
   std::set<NodeId> neighbors;
   for (const RelationId rid : access_.at(id)) {
-    const Relation& r = relations_[rid - 1];
+    const Relation& r = relations_[rid];
     if (r.from() != id) {
       neighbors.insert(r.from());
     }
@@ -240,8 +233,9 @@ void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
   // access_ — touching access_[dead] via operator[] would silently re-create
   // an empty entry, and find() on it would return end(). Hence the guards.
   for (const RelationId id : unique_ids) {
-    const NodeId from = relations_[id - 1].from();
-    const NodeId to = relations_[id - 1].to();
+    relation_states_[id] = LifeState::Restorable;
+    const NodeId from = relations_[id].from();
+    const NodeId to = relations_[id].to();
     if (HasNode(from)) {
       access_[from].erase(std::find(access_[from].begin(), access_[from].end(), id));
     }
@@ -271,18 +265,18 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
   // -Werror quiet about the loop variable in Release)
   const std::set<RelationId> unique(ids.begin(), ids.end());
   for ([[maybe_unused]] const RelationId id : unique) {
-    assert(!HasRelation(id));  // bug undo
     assert(id < next_id_relation_);
-    assert(relations_[id - 1].id() == id);
-    assert(HasNode(relations_[id - 1].from()));
-    assert(HasNode(relations_[id - 1].to()));
+    assert(relation_states_[id] == LifeState::Restorable);
+    assert(HasNode(relations_[id].from()));
+    assert(HasNode(relations_[id].to()));
   }
 
   // apply
   for (const RelationId id : unique) {
-    access_[relations_[id - 1].from()].push_back(id);
-    if (relations_[id - 1].to() != relations_[id - 1].from()) {
-      access_[relations_[id - 1].to()].push_back(id);
+    relation_states_[id] = LifeState::Alive;
+    access_[relations_[id].from()].push_back(id);
+    if (relations_[id].to() != relations_[id].from()) {
+      access_[relations_[id].to()].push_back(id);
     }
   }
 }
@@ -298,10 +292,10 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     throw std::runtime_error("Graph::FromSnapshot next_id_node > limit = 1 000 000");
   }
   if (!IsValidCounter(src.next_id_relation, kMaxEntities)) {
-    throw std::runtime_error("Graph::FromSnapshot next_id_relation > limit = 1 000 000 or = 0");
+    throw std::runtime_error("Graph::FromSnapshot next_id_relation > limit = 1 000 000");
   }
 
-  if (src.next_id_node == 0 && src.nodes.empty() && src.next_id_relation == 1 &&
+  if (src.next_id_node == 0 && src.nodes.empty() && src.next_id_relation == 0 &&
       src.relations.empty()) {
     // Ontology must survive the empty-entities shortcut: a file can carry
     // types only (no nodes/relations yet) — dropping it would turn a valid
@@ -312,11 +306,11 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     return g;
   }
   if (src.next_id_node == 0 &&
-      (!src.nodes.empty() || src.next_id_relation != 1 || !src.relations.empty())) {
+      (!src.nodes.empty() || src.next_id_relation != 0 || !src.relations.empty())) {
     throw std::runtime_error("Graph::FromSnapshot Graph with next_id_node = 0 has nodes/relations");
   }
-  if (src.next_id_relation == 1 && !src.relations.empty()) {
-    throw std::runtime_error("Graph::FromSnapshot Graph with next_id_relation = 1 has relations");
+  if (src.next_id_relation == 0 && !src.relations.empty()) {
+    throw std::runtime_error("Graph::FromSnapshot Graph with next_id_relation = 0 has relations");
   }
   if (src.nodes.size() != src.positions.size()) {
     throw std::runtime_error("Graph::FromSnapshot positions size != nodes size");
@@ -353,8 +347,8 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
       throw std::runtime_error("Graph::FromSnapshot relation with non-existent to");
     }
     // invariant 1
-    if (i.id() == 0 || !alive_relations.insert(i.id()).second) {
-      throw std::runtime_error("Graph::FromSnapshot relation with id = 0 or repeated id");
+    if (!alive_relations.insert(i.id()).second) {
+      throw std::runtime_error("Graph::FromSnapshot relation with repeated id");
     }
     if (i.id() >= src.next_id_relation) {
       throw std::runtime_error("Graph::FromSnapshot relation with id >= next_id");
@@ -385,9 +379,11 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     g.node_states_[node.id()] = LifeState::Alive;
   }
   // placeholder ADR-002 11
-  g.relations_ = std::vector<Relation>(src.next_id_relation - 1, Relation(0, 0, 0, ""));
+  g.relations_ = std::vector<Relation>(src.next_id_relation, Relation(0, 0, 0, ""));
+  g.relation_states_ = std::vector<LifeState>(src.next_id_relation, LifeState::Dead);
   for (const Relation& relation : src.relations) {
-    g.relations_[relation.id() - 1] = relation;
+    g.relations_[relation.id()] = relation;
+    g.relation_states_[relation.id()] = LifeState::Alive;
     g.access_[relation.from()].push_back(relation.id());
     if (relation.to() != relation.from()) {
       g.access_[relation.to()].push_back(relation.id());
@@ -410,10 +406,12 @@ GraphSnapshot Graph::ToSnapshot() const {
       dest.positions.push_back(positions_[i]);
     }
   }
-  ForEachLiveRelation([&dest](const Relation& relation) {
-    dest.relations.push_back(relation);
-    return true;
-  });
+
+  for (RelationId i = 0; i < next_id_relation_; ++i) {
+    if (relation_states_[i] == LifeState::Alive) {
+      dest.relations.push_back(relations_[i]);
+    }
+  }
 
   return dest;
 }
@@ -422,7 +420,8 @@ bool Graph::SessionEqual(const Graph& other) const {
   if (next_id_node_ != other.next_id_node_ || next_id_relation_ != other.next_id_relation_ ||
       nodes_ != other.nodes_ || relations_ != other.relations_ || positions_ != other.positions_ ||
       ontology_node_ != other.ontology_node_ || ontology_relation_ != other.ontology_relation_ ||
-      access_.size() != other.access_.size() || node_states_ != other.node_states_) {
+      access_.size() != other.access_.size() || node_states_ != other.node_states_ ||
+      relation_states_ != other.relation_states_) {
     return false;
   }
 

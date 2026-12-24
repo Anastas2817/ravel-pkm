@@ -194,7 +194,7 @@ std::pair<Graph, NodeId> MakeStar(std::size_t spokes) {
 using ravel::FindHubHints;
 
 // Плотная проекция: hints[id] = перелёт за порог (0 = не хаб); размер =
-// next_id_node (слот 0 всегда 0 — id с 1). Итерация по карте не нужна:
+// next_id_node (первый id равен 0). Итерация по карте не нужна:
 // потребитель UI ходит по item'ам и читает свой индекс.
 using ravel::FindHubHints;
 

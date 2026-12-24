@@ -189,7 +189,7 @@ TEST_F(ControllerIoTest, CommandFlowAfterOpen) {
       << "open error=" << (open_res ? -1 : static_cast<int>(open_res.error()));
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 0, "rt").has_value());
-  ASSERT_TRUE(c.Delete({}, {1}).has_value());
+  ASSERT_TRUE(c.Delete({}, {0}).has_value());
   ASSERT_TRUE(c.Undo().has_value());  // delete отменён
   ASSERT_TRUE(c.Undo().has_value());  // relation убран
   ASSERT_TRUE(c.Redo().has_value());  // relation восстановлен (restore-путь)
@@ -388,13 +388,13 @@ TEST_F(ControllerIoTest, RelationsReturnsLiveRelationsInAscendingIdOrder) {
 
   const std::vector<ravel::app::RelationView> relations = c.Relations();
   ASSERT_EQ(relations.size(), 3);
-  EXPECT_EQ(relations[0].id, 1);
+  EXPECT_EQ(relations[0].id, 0);
   EXPECT_EQ(relations[0].from, 0);
   EXPECT_EQ(relations[0].to, 1);
-  EXPECT_EQ(relations[1].id, 2);
+  EXPECT_EQ(relations[1].id, 1);
   EXPECT_EQ(relations[1].from, 1);
   EXPECT_EQ(relations[1].to, 2);
-  EXPECT_EQ(relations[2].id, 3);
+  EXPECT_EQ(relations[2].id, 2);
   EXPECT_EQ(relations[2].from, 2);
   EXPECT_EQ(relations[2].to, 0);
 }
@@ -407,7 +407,7 @@ TEST_F(ControllerIoTest, FindRelationReturnsMatchAndNulloptForUnknownId) {
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt", "why").has_value());
 
-  const auto found = c.FindRelation(1);
+  const auto found = c.FindRelation(0);
   ASSERT_TRUE(found.has_value());
   EXPECT_EQ(found->from, 0);
   EXPECT_EQ(found->to, 1);
@@ -428,7 +428,7 @@ TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
 
   const auto hints = c.CycleHints();
   ASSERT_EQ(hints.size(), 1);
-  EXPECT_EQ(hints.front(), (std::vector<ravel::RelationId>{1, 2, 3}));
+  EXPECT_EQ(hints.front(), (std::vector<ravel::RelationId>{0, 1, 2}));
   c.MarkCycleAllowed(hints.front());
   EXPECT_TRUE(c.CycleHints().empty());
 }
@@ -444,12 +444,12 @@ TEST_F(ControllerIoTest, RelationsFollowsDeleteAndUndo) {
   ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());
   ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());
 
-  ASSERT_TRUE(c.Delete({}, {2}).has_value());
+  ASSERT_TRUE(c.Delete({}, {1}).has_value());
   {
     const std::vector<ravel::app::RelationView> relations = c.Relations();
     ASSERT_EQ(relations.size(), 2);
-    EXPECT_EQ(relations.front().id, 1);
-    EXPECT_EQ(relations.back().id, 3);
+    EXPECT_EQ(relations.front().id, 0);
+    EXPECT_EQ(relations.back().id, 2);
   }
   ASSERT_TRUE(c.Undo().has_value());
   EXPECT_EQ(c.Relations().size(), 3);
@@ -462,13 +462,13 @@ TEST_F(ControllerIoTest, DeleteMixedSelectionIsOneUndoStep) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddNode("C", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());  // id 1: touches node 1
-  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());  // id 2: touches node 1
-  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());  // id 3: survives node 1
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());  // id 0: touches node 1
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());  // id 1: touches node 1
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());  // id 2: survives node 1
 
-  // Selection: node 1 (cascade takes edges 1 and 2) + explicit edge 3,
+  // Selection: node 1 (cascade takes edges 0 and 1) + explicit edge 2,
   // whose endpoints survive on their own.
-  ASSERT_TRUE(c.Delete({1}, {3}).has_value());
+  ASSERT_TRUE(c.Delete({1}, {2}).has_value());
   EXPECT_EQ(c.Nodes().size(), 2);
   EXPECT_EQ(c.Relations().size(), 0);
 
@@ -608,7 +608,7 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
 
-  ASSERT_TRUE(c.ChangeRelation(1, "rt2", "why").has_value());
+  ASSERT_TRUE(c.ChangeRelation(0, "rt2", "why").has_value());
   const std::vector<ravel::app::RelationView> relations = c.Relations();
   ASSERT_EQ(relations.size(), 1);
   const ravel::app::RelationView& rel = relations.front();
@@ -630,7 +630,7 @@ TEST_F(ControllerIoTest, ChangeRelationUndoRestoresPreviousType) {
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
 
-  ASSERT_TRUE(c.ChangeRelation(1, "rt", "why").has_value());
+  ASSERT_TRUE(c.ChangeRelation(0, "rt", "why").has_value());
   ASSERT_TRUE(c.Undo().has_value());
   const std::vector<ravel::app::RelationView> relations = c.Relations();
   ASSERT_EQ(relations.size(), 1);
@@ -646,7 +646,7 @@ TEST_F(ControllerIoTest, ChangeRelationNoOpDoesNotAddUndoStep) {
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt", "why").has_value());
 
-  ASSERT_TRUE(c.ChangeRelation(1, "rt", "why").has_value());
+  ASSERT_TRUE(c.ChangeRelation(0, "rt", "why").has_value());
   ASSERT_TRUE(c.Undo().has_value());
   EXPECT_TRUE(c.Relations().empty());
 }
@@ -658,7 +658,7 @@ TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
-  EXPECT_THROW((void)c.ChangeRelation(1, "missing", ""), std::invalid_argument);
+  EXPECT_THROW((void)c.ChangeRelation(0, "missing", ""), std::invalid_argument);
 }
 
 }  // namespace

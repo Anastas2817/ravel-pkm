@@ -54,23 +54,24 @@ struct AddNodeCmd {
   }
 };
 
-// Same redo contract as AddNodeCmd: obtained_id != 0 => restore, not create.
+// Same redo contract as AddNodeCmd: an engaged obtained_id => restore, not create.
 struct AddRelationCmd {
   ravel::NodeId from = 0;
   ravel::NodeId to = 0;
   std::string type;
   std::string description;
-  ravel::RelationId obtained_id = 0;
+  std::optional<ravel::RelationId> obtained_id = std::nullopt;
   CommandResult Do(ravel::Graph& g) {
-    if (obtained_id == 0) {
+    if (!obtained_id.has_value()) {
       obtained_id = g.AddRelation(from, to, type, description);
     } else {
-      g.RestoreRelations({obtained_id});
+      g.RestoreRelations({*obtained_id});
     }
     return {};
   }
   CommandResult Undo(ravel::Graph& g) {
-    g.DeleteRelations({obtained_id});
+    assert(obtained_id.has_value());
+    g.DeleteRelations({*obtained_id});
     return {};
   }
 };

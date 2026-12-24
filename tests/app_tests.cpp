@@ -42,15 +42,16 @@ TEST(AddRelationCmd, DoUndoRedo) {
 
   ravel::app::AddRelationCmd cmd{.from = from, .to = to, .type = "is_a", .description = ""};
   ASSERT_TRUE(chronicle.Execute(cmd, g).has_value());
-  ASSERT_TRUE(g.HasRelation(1));
+  ASSERT_TRUE(g.HasRelation(0));
 
   ASSERT_TRUE(chronicle.Undo(g).has_value());
-  EXPECT_FALSE(g.HasRelation(1));
+  EXPECT_FALSE(g.HasRelation(0));
 
+  // RelationId 0 is a real id, not the command's "not executed yet" sentinel.
   ASSERT_TRUE(chronicle.Redo(g).has_value());
-  ASSERT_TRUE(g.HasRelation(1));
-  EXPECT_EQ(g.GetRelation(1).from(), from);
-  EXPECT_EQ(g.GetRelation(1).to(), to);
+  ASSERT_TRUE(g.HasRelation(0));
+  EXPECT_EQ(g.GetRelation(0).from(), from);
+  EXPECT_EQ(g.GetRelation(0).to(), to);
 }
 
 TEST(DeleteCmd, NodesOnlyCascadeUndoRedo) {

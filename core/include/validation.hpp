@@ -57,7 +57,7 @@ struct GraphSnapshot {
   std::vector<std::optional<Position>> positions;
 
   NodeId next_id_node = 0;
-  RelationId next_id_relation = 1;
+  RelationId next_id_relation = 0;
 };
 
 }  // namespace ravel

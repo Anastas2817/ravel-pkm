@@ -264,7 +264,7 @@ class Graph {
     if (!HasRelation(id)) {
       throw std::invalid_argument("Graph::GetRelation non-existent Relation");
     }
-    return relations_[id - 1];
+    return relations_[id];
   }
   /// @return the node as it was before the change (undo surface).
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
@@ -353,8 +353,8 @@ class Graph {
   // visited twice. Same no-forward contract as ForEachLiveNode.
   template <LiveRelationCallback Fn>
   void ForEachLiveRelation(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    for (const Relation& relation : relations_) {
-      if (HasRelation(relation.id()) && !fn(relation)) {
+    for (RelationId i = 0; i < next_id_relation_; ++i) {
+      if (HasRelation(i) && !fn(relations_[i])) {
         return;
       }
     }
@@ -394,7 +394,7 @@ class Graph {
   // Ids are never reused; `next_id_node_` / `next_id_relation_` are strictly greater than all
   // existing ids of their kind.
   NodeId next_id_node_ = 0;
-  RelationId next_id_relation_ = 1;
+  RelationId next_id_relation_ = 0;
 
   static constexpr std::uint64_t kMaxEntities = 1000000;
 };
