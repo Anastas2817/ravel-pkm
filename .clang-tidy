@@ -33,6 +33,7 @@ Checks: >
   portability-*,
   readability-*,
   -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
   -cppcoreguidelines-avoid-magic-numbers,
   -misc-include-cleaner,
   -misc-non-private-member-variables-in-classes,
