@@ -1,0 +1,23 @@
+# Установка хуков (нужен пакет pre-commit: pip install pre-commit):
+#   pre-commit install --hook-type pre-commit --hook-type pre-push
+# Локальные хуки вызывают закреплённые бинарники из .fmt-venv и .tidy-venv
+# (версии синхронизированы с AGENTS.md и CI, сеть при коммитах не нужна).
+
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format
+        name: clang-format (изменённые C++ файлы)
+        entry: .fmt-venv/Scripts/clang-format.exe -i
+        language: system
+        types_or: [c++, c]
+        files: ^(core|storage|app|ui|tests)/.*\.(h|hpp|cpp|cc|cxx)$
+
+      - id: clang-tidy
+        name: clang-tidy (core/storage/app, pre-push)
+        entry: .tidy-venv/Scripts/clang-tidy.exe -p build-tidy --warnings-as-errors=*
+        language: system
+        stages: [pre-push]
+        files: ^(core|storage|app)/.*\.cpp$
