@@ -36,7 +36,8 @@
       "description": "Ninja + MSVC, Release. Путь к Qt задаётся в CMakeUserPresets.json (см. CMakeUserPresets.json.example).",
       "inherits": "base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON"
       }
     }
   ],

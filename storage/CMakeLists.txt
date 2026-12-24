@@ -10,10 +10,11 @@ if(NOT nlohmann_json_FOUND)
     if(RAVEL_USE_FETCHCONTENT)
         message(STATUS "[ravel] nlohmann_json не найдена локально — FetchContent (нужен интернет)")
         include(FetchContent)
+        # Полный commit SHA тега v3.11.3 (тег теоретически перезаписываем).
+        # GIT_SHALLOW не используем: shallow clone не умеет checkout по SHA.
         FetchContent_Declare(nlohmann_json
             GIT_REPOSITORY https://github.com/nlohmann/json.git
-            GIT_TAG        v3.11.3
-            GIT_SHALLOW    TRUE)
+            GIT_TAG        9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03)
         FetchContent_MakeAvailable(nlohmann_json)
     else()
         message(FATAL_ERROR
