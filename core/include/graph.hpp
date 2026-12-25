@@ -84,74 +84,74 @@ class Graph {
   [[nodiscard]] const RelationTypes& ontology_relation() const noexcept {
     return ontology_.ontology_relation();
   }
-  /// @throws std::invalid_argument if the name exists or a color is invalid.
+  /// @throws DomainError if the name exists or a color is invalid.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
     ontology_.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
   }
-  /// @throws std::invalid_argument if the name exists or the color is invalid.
+  /// @throws DomainError if the name exists or the color is invalid.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive) {
     ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);
   }
-  /// @throws std::out_of_range if the node type is unknown.
+  /// @throws DomainError if the node type is unknown.
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
     return ontology_.ResolveNode(name);
   }
-  /// @throws std::out_of_range if the relation type is unknown.
+  /// @throws DomainError if the relation type is unknown.
   [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
     return ontology_.ResolveRelation(name);
   }
 
-  /// @throws std::invalid_argument if the node is not alive.
+  /// @throws DomainError if the node is not alive.
   [[nodiscard]] const Node& GetNode(NodeId id) const {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetNode non-existent Node");
+      throw DomainError("Graph::GetNode non-existent Node");
     }
     return nodes_[id];
   }
-  /// @throws std::invalid_argument if the node is not alive.
+  /// @throws DomainError if the node is not alive.
   [[nodiscard]] std::optional<Position> GetPosition(NodeId id) const {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetPosition non-existent Node");
+      throw DomainError("Graph::GetPosition non-existent Node");
     }
     return positions_[id];
   }
   /// @return Id of the new node.
-  /// @throws std::invalid_argument if the type is unknown, size is invalid, or the id limit is
+  /// @throws DomainError if the type is unknown, size is invalid, or the id limit is
   /// reached.
   NodeId AddNode(std::string title, std::string type, std::string description = "",
                  double size = 1);
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
   /// @return Node before the change, for undo.
-  /// @throws std::invalid_argument if the node is dead, type is unknown, or size is invalid.
+  /// @throws DomainError if the node is dead, type is unknown, or size is invalid.
   Node ChangeNode(NodeId id, const std::string& title, const std::string& type,
                   const std::string& description, double size);
   /// @return Id of the new relation.
-  /// @throws std::invalid_argument if an endpoint is dead, type is unknown, or the id limit is
+  /// @throws DomainError if an endpoint is dead, type is unknown, or the id limit is
   /// reached.
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "");
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
-  /// @throws std::invalid_argument if the relation is not alive.
+  /// @throws DomainError if the relation is not alive.
   [[nodiscard]] const Relation& GetRelation(RelationId id) const {
     if (!HasRelation(id)) {
-      throw std::invalid_argument("Graph::GetRelation non-existent Relation");
+      throw DomainError("Graph::GetRelation non-existent Relation");
     }
     return relations_[id];
   }
   /// @return Relation before the change, for undo.
-  /// @throws std::invalid_argument if the relation is dead or the type is unknown.
+  /// @throws DomainError if the relation is dead or the type is unknown.
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
   /// @return Ids of live relations matching from, to, and type.
-  /// @throws std::invalid_argument if an endpoint is dead or the type is unknown.
+  /// @throws DomainError if an endpoint is dead or the type is unknown.
   std::vector<RelationId> ResolveRelationIds(NodeId from, NodeId to, const std::string& type) const;
   /// @return Previous position, or std::nullopt if none was set.
-  /// @throws std::invalid_argument if the node is dead or the position is non-finite.
+  /// @throws DomainError if the node is dead or the position is non-finite.
   std::optional<Position> MoveNode(NodeId id, Position pos);
 
   /// Deletes a selection as one undo step, including relations incident to deleted nodes.
   /// Duplicate ids are accepted; ids already dead are rejected.
   /// @return All deleted relation ids, both explicit and cascaded.
-  /// @throws std::invalid_argument if any requested entity is already dead.
+  /// @throws DomainError if any requested entity is already dead.
   std::vector<RelationId> Delete(const std::vector<NodeId>& node_ids,
                                  const std::vector<RelationId>& rel_ids);
   std::vector<RelationId> DeleteNodes(const std::vector<NodeId>& ids) {

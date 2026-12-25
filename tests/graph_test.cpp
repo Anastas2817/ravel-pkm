@@ -23,13 +23,13 @@ TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId id = g.AddNode("Вещественная прямая", "model");
   EXPECT_THROW(g.AddNode("Сложение", "function"),
-               std::invalid_argument);  // инвариант 5: тип есть в словаре
+               ravel::DomainError);  // инвариант 5: тип есть в словаре
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasNode(id));
   EXPECT_EQ(g.GetNode(id).type, "model");
   EXPECT_EQ(g.next_id_node(), id + 1);  // инвариант 1: счётчик выдал id
 
-  EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), std::invalid_argument);
+  EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), ravel::DomainError);
 }
 
 TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
@@ -71,11 +71,11 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
   const RelationId id = g.AddRelation(from, to, "has_special_case");
 
   EXPECT_THROW(g.AddRelation(from, 3, "has_special_case"),
-               std::invalid_argument);  // инвариант 4: from и to существуют
+               ravel::DomainError);  // инвариант 4: from и to существуют
   EXPECT_THROW(g.AddRelation(5, to, "has_special_case"),
-               std::invalid_argument);  // инвариант 4: from и to существуют
+               ravel::DomainError);  // инвариант 4: from и to существуют
   EXPECT_THROW(g.AddRelation(from, to, "is_a"),
-               std::invalid_argument);  // инвариант  5: тип есть в словаре
+               ravel::DomainError);  // инвариант  5: тип есть в словаре
 
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasRelation(id));
@@ -111,8 +111,8 @@ TEST(GraphDeleteNodes, DeleteAccess) {
   EXPECT_FALSE(g.HasNode(from));
   EXPECT_FALSE(g.HasRelation(id1));
   EXPECT_FALSE(g.HasRelation(id2));
-  EXPECT_THROW((void)g.GetRelation(id1), std::invalid_argument);  // (void): [[nodiscard]] + -Werror
-  EXPECT_THROW((void)g.GetRelation(id2), std::invalid_argument);  // (void): [[nodiscard]] + -Werror
+  EXPECT_THROW((void)g.GetRelation(id1), ravel::DomainError);  // (void): [[nodiscard]] + -Werror
+  EXPECT_THROW((void)g.GetRelation(id2), ravel::DomainError);  // (void): [[nodiscard]] + -Werror
   EXPECT_TRUE(g.HasNode(to1) && g.HasNode(to2));
   EXPECT_EQ(g.next_id_node(), to2 + 1);  // инвариант 1: id не переиспользуются
 }
@@ -132,7 +132,7 @@ TEST(GraphMoveNode, SetNewHandPosition) {
 
   NodeId temp = g.AddNode("Коаксильный кабель", "model");
   g.DeleteNodes({temp});
-  EXPECT_THROW(g.MoveNode(temp, {-100, 100}), std::invalid_argument);
+  EXPECT_THROW(g.MoveNode(temp, {-100, 100}), ravel::DomainError);
 
   NodeId primitive = g.AddNode("Магнитное поле", "model");
   std::optional<ravel::Position> simple = g.MoveNode(primitive, {30.0, 20.0});
@@ -683,7 +683,7 @@ TEST(GraphDeleteRelations, DuplicateRelationIdsInArgument) {
   const RelationId deleted = g.AddRelation(big, to, "has_special_case");
 
   g.DeleteRelations({deleted});
-  EXPECT_THROW(g.DeleteRelations({deleted}), std::invalid_argument);
+  EXPECT_THROW(g.DeleteRelations({deleted}), ravel::DomainError);
 }
 
 TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
@@ -703,7 +703,7 @@ TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
   EXPECT_FALSE(g.HasRelation(id));
 
   g.DeleteNodes({big});
-  EXPECT_THROW(g.DeleteNodes({big}), std::invalid_argument);
+  EXPECT_THROW(g.DeleteNodes({big}), ravel::DomainError);
 }
 
 TEST(GraphDelete, MixedSelectionOneGesture) {
@@ -813,8 +813,8 @@ TEST(GraphDelete, DeadIdThrows) {
   const RelationId r = g.AddRelation(a, b, "has_special_case");
 
   g.Delete({a}, {r});
-  EXPECT_THROW((void)g.Delete({a}, {}), std::invalid_argument);
-  EXPECT_THROW((void)g.Delete({}, {r}), std::invalid_argument);
+  EXPECT_THROW((void)g.Delete({a}, {}), ravel::DomainError);
+  EXPECT_THROW((void)g.Delete({}, {r}), ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, IdBeyondNextIdUnsorted) {
@@ -895,7 +895,7 @@ TEST(GraphRestoreNodes, ToResurrectNodes) {
 
   dest.DeleteNodes({deleted5, deleted7, deleted8});
   EXPECT_FALSE(dest.SessionEqual(src));
-  EXPECT_THROW(dest.DeleteNodes({deleted5}), std::invalid_argument);
+  EXPECT_THROW(dest.DeleteNodes({deleted5}), ravel::DomainError);
   dest.RestoreNodes({deleted5, deleted7, deleted8});
   dest.RestoreRelations({deleted_rel5, deleted_rel7, deleted_rel8});
   EXPECT_TRUE(dest.SessionEqual(src));
@@ -927,7 +927,7 @@ TEST(GraphRestoreNodes, ToResurrectRelations) {
 
   dest.DeleteRelations({deleted_rel5, deleted_rel7, deleted_rel8});
   EXPECT_FALSE(dest.SessionEqual(src));
-  EXPECT_THROW(dest.DeleteRelations({deleted_rel7}), std::invalid_argument);
+  EXPECT_THROW(dest.DeleteRelations({deleted_rel7}), ravel::DomainError);
   dest.RestoreRelations({deleted_rel5, deleted_rel7, deleted_rel8});
   EXPECT_TRUE(dest.SessionEqual(src));
 }
@@ -1006,7 +1006,7 @@ TEST(GraphRestoreNodes, PositionSurvivesDeleteRestore) {
   Graph before = g;
 
   g.DeleteNodes({b});
-  EXPECT_THROW((void)g.GetPosition(b), std::invalid_argument);  // зомби недоступен
+  EXPECT_THROW((void)g.GetPosition(b), ravel::DomainError);  // зомби недоступен
   g.RestoreNodes({b});
   EXPECT_EQ(g.GetPosition(b).value(), ravel::Position(42.0, -7.5));
   EXPECT_TRUE(g.SessionEqual(before));  // вся сессия, включая positions_, вернулась
@@ -1053,10 +1053,9 @@ TEST(GraphValidation, DuplicateOntologyTypesThrow) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
-  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566"),
-               std::invalid_argument);
+  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566"), ravel::DomainError);
   EXPECT_THROW(g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true),
-               std::invalid_argument);
+               ravel::DomainError);
 }
 
 TEST(GraphValidation, NodeTypeFieldsArePublic) {
@@ -1080,10 +1079,16 @@ TEST(GraphValidation, RelationTypeFieldsArePublic) {
   EXPECT_FALSE(type.transitive);
 }
 
+TEST(GraphValidation, UnknownOntologyNamesThrowDomainError) {
+  Graph g;
+  EXPECT_THROW((void)g.ResolveNode("unknown"), ravel::DomainError);
+  EXPECT_THROW((void)g.ResolveRelation("unknown"), ravel::DomainError);
+}
+
 TEST(GraphValidation, InvalidRelationTypeDefinitionsThrow) {
   Graph g;
   EXPECT_THROW(g.AddRelationType("rt", "invalid", ravel::Arrow::solid, false, true),
-               std::invalid_argument);
+               ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsThrow) {
@@ -1097,10 +1102,8 @@ TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsThrow) {
 
 TEST(GraphValidation, InvalidNodeTypeDefinitionsThrow) {
   Graph g;
-  EXPECT_THROW(g.AddNodeType("nt", "invalid", ravel::Shape::rect, "#445566"),
-               std::invalid_argument);
-  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "invalid"),
-               std::invalid_argument);
+  EXPECT_THROW(g.AddNodeType("nt", "invalid", ravel::Shape::rect, "#445566"), ravel::DomainError);
+  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "invalid"), ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsThrow) {
@@ -1121,9 +1124,9 @@ TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
   const auto id = g.AddNode("n", "nt");
 
-  EXPECT_THROW((void)g.GetNode(42), std::invalid_argument);
-  EXPECT_THROW((void)g.ChangeRelation(42, "rt", "description"), std::invalid_argument);
-  EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", 0), std::invalid_argument);
+  EXPECT_THROW((void)g.GetNode(42), ravel::DomainError);
+  EXPECT_THROW((void)g.ChangeRelation(42, "rt", "description"), ravel::DomainError);
+  EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", 0), ravel::DomainError);
 }
 
 TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
@@ -1142,13 +1145,13 @@ TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
 TEST(GraphValidation, NodeCounterLimitIsEnforced) {
   auto g = GraphAtNodeLimit();
   ASSERT_EQ(g.AddNode("last", "nt"), kMaxEntities - 1);
-  EXPECT_THROW(g.AddNode("overflow", "nt"), std::invalid_argument);
+  EXPECT_THROW(g.AddNode("overflow", "nt"), ravel::DomainError);
 }
 
 TEST(GraphValidation, RelationCounterLimitIsEnforced) {
   auto g = GraphAtRelationLimit();
   ASSERT_EQ(g.AddRelation(1, 1, "rt"), kMaxEntities - 1);
-  EXPECT_THROW(g.AddRelation(1, 1, "rt"), std::invalid_argument);
+  EXPECT_THROW(g.AddRelation(1, 1, "rt"), ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, RejectsInvalidRelationCounterAndEntityCounters) {

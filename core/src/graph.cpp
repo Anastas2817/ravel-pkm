@@ -8,13 +8,13 @@ namespace ravel {
 NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
   // validate
   if (!ontology_.HasNodeType(type)) {
-    throw std::invalid_argument("Graph::AddNode non-existent type");
+    throw DomainError("Graph::AddNode non-existent type");
   }
   if (!IsValidSize(size)) {
-    throw std::invalid_argument("Graph::AddNode non-positive size");
+    throw DomainError("Graph::AddNode non-positive size");
   }
   if (!IsValidCounter(next_id_node_ + 1, kMaxEntities)) {
-    throw std::invalid_argument("Graph::AddNode id > kMaxEntities");
+    throw DomainError("Graph::AddNode id > kMaxEntities");
   }
 
   // apply
@@ -33,13 +33,13 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
                        const std::string& description, double size) {
   // validate
   if (!HasNode(id)) {
-    throw std::invalid_argument("Graph::ChangeNode non-existent Node");
+    throw DomainError("Graph::ChangeNode non-existent Node");
   }
   if (!ontology_.HasNodeType(type)) {
-    throw std::invalid_argument("Graph::ChangeNode non-existent type");
+    throw DomainError("Graph::ChangeNode non-existent type");
   }
   if (!IsValidSize(size)) {
-    throw std::invalid_argument("Graph::ChangeNode non-positive/inf size");
+    throw DomainError("Graph::ChangeNode non-positive/inf size");
   }
 
   // apply
@@ -59,16 +59,16 @@ bool Graph::HasRelation(RelationId id) const noexcept {
 RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::string description) {
   // validate
   if (!ontology_.HasRelationType(type)) {
-    throw std::invalid_argument("Graph::AddRelation non-existent type");
+    throw DomainError("Graph::AddRelation non-existent type");
   }
   if (!HasNode(from)) {
-    throw std::invalid_argument("Graph::AddRelation non-existent node from");
+    throw DomainError("Graph::AddRelation non-existent node from");
   }
   if (!HasNode(to)) {
-    throw std::invalid_argument("Graph::AddRelation non-existent node to");
+    throw DomainError("Graph::AddRelation non-existent node to");
   }
   if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
-    throw std::invalid_argument("Graph::AddRelation id > kMaxEntities");
+    throw DomainError("Graph::AddRelation id > kMaxEntities");
   }
 
   // apply
@@ -86,10 +86,10 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
                                const std::string& description) {
   // validate
   if (!HasRelation(id)) {
-    throw std::invalid_argument("Graph::ChangeRelation non-existent Relation");
+    throw DomainError("Graph::ChangeRelation non-existent Relation");
   }
   if (!ontology_.HasRelationType(type)) {
-    throw std::invalid_argument("Graph::ChangeRelation non-existent type");
+    throw DomainError("Graph::ChangeRelation non-existent type");
   }
 
   // apply
@@ -104,10 +104,10 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
 std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
                                                   const std::string& type) const {
   if (!HasNode(from) || !HasNode(to)) {
-    throw std::invalid_argument("Graph::ResolveRelationId non-existent from/to");
+    throw DomainError("Graph::ResolveRelationId non-existent from/to");
   }
   if (!ontology_.HasRelationType(type)) {
-    throw std::invalid_argument("Graph::ResolveRelationId non-existent type");
+    throw DomainError("Graph::ResolveRelationId non-existent type");
   }
 
   std::vector<RelationId> result;
@@ -125,7 +125,7 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
   if (!HasNode(id) || !IsValidPosition(pos.x_, pos.y_)) {
-    throw std::invalid_argument("Graph::MoveNode non-existent Node or move to nan/inf");
+    throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
   }
   std::optional<Position> prev_pos = positions_[id];
   positions_[id] = pos;
@@ -138,14 +138,14 @@ std::vector<RelationId> Graph::Delete(const std::vector<NodeId>& node_ids,
   std::set<NodeId> unique_n;
   for (const NodeId id : node_ids) {
     if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::Delete non-existent Node");
+      throw DomainError("Graph::Delete non-existent Node");
     }
     unique_n.insert(id);
   }
   std::set<RelationId> unique_r;
   for (const RelationId id : rel_ids) {
     if (!HasRelation(id)) {
-      throw std::invalid_argument("Graph::Delete non-existent Relation");
+      throw DomainError("Graph::Delete non-existent Relation");
     }
     unique_r.insert(id);
   }

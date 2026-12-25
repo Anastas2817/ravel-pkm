@@ -26,7 +26,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 │  источник мутаций                           │
 ├─────────────────────────────────────────────┤
 │  Core (чистый C++23, без Qt)                │
-│  Graph · GraphSnapshot · Position ·         │
+│  Graph · Ontology · DTO/validation ·        │
 │  Layout (план) · Algorithms                 │
 ├─────────────────────────────────────────────┤
 │  Storage                                    │
@@ -75,6 +75,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 | Компонент | Слой | Назначение (одной фразой) | Статус |
 |---|---|---|---|
 | `Graph` | Core | хранить модель предметной области и поддерживать корректное состояние карты знаний | реализован |
+| `Ontology` | Core | владеть словарями типов и поддерживать их локальные инварианты | реализован |
 | `GraphSnapshot` | Core | переносить состояние Graph между слоями без знания формата | реализован |
 | `Position` | Core | DTO координат узла; `positions_` параллелен `nodes_` (ADR-003) | реализован |
 | `Layout` | Core | преобразовывать граф в пространственную раскладку — выдавать координаты | запланирован (этап 3) |
@@ -117,29 +118,31 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 ## 4. Инварианты модели
 
-Единый источник истины — [implementation.md](implementation.md), раздел «Инварианты Graph (сводно)» (дублирование намеренно устранено). Общий принцип: граф и только Graph следит за инвариантами; `FromSnapshot` обязан отклонять их нарушения.
+Единый источник истины — [implementation.md](implementation.md), раздел «Инварианты Graph (сводно)» (дублирование намеренно устранено). `Graph` поддерживает согласованность карты, `Ontology` — инварианты словарей типов; plain-data DTO самостоятельной валидности не гарантируют. Фабрики `FromSnapshot` отклоняют нарушения на входе.
 
 ## 5. Структура репозитория
 
 ```
 ravel-pkm/
-├── core/            # чистый C++23: модель (graph), алгоритмы (algorithms), снимок
-│   ├── include/     # graph.hpp, algorithms.hpp
-│   └── src/         # graph.cpp, algorithms.cpp
+├── core/            # чистый C++23: Graph, Ontology, DTO, валидация, алгоритмы
+│   ├── include/     # graph.hpp, ontology.hpp, types.hpp, validation.hpp,
+│                    # algorithms.hpp
+│   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp
 ├── app/             # команды (command.hpp, header-only), CommandChronicle, Controller
 │   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
 │   └── src/         # controller.cpp
 ├── ui/              # Qt Widgets: MainWindow, CanvasView, сцена (NodeItem,
-│                    # RelationItem), диалоги (Add/Open Node/Relation)
+│                    # RelationItem), Firefly, диалоги Add*/Open*
 │   ├── include/     # mainwindow.hpp, canvas_view.hpp, node_item.hpp,
-│                    # relation_item.hpp, *dialog.hpp
+│                    # relation_item.hpp, firefly.hpp, *dialog.hpp
 │   └── src/         # main.cpp, mainwindow.cpp, canvas_view.cpp,
-│                    # node_item.cpp, relation_item.cpp, *dialog.cpp
+│                    # node_item.cpp, relation_item.cpp, firefly.cpp, *dialog.cpp
 ├── storage/         # JsonStorage (потоки, nlohmann/json)
 │   ├── include/     # storage.hpp
 │   └── src/         # storage.cpp
-├── tests/           # GoogleTest: graph_test, storage_test, app_tests (команды),
-│                    # controller_test, property_test, example_file_test
+├── tests/           # GoogleTest: graph_test, algorithms_test, storage_test,
+│                    # app_tests (команды), controller_test, property_test,
+│                    # example_file_test
 ├── fuzz/            # libFuzzer-таргет (опция RAVEL_BUILD_FUZZ, нужен Clang)
 ├── examples/        # example.ravel.json, spec.ravel.json — эталоны ручной проверки UI
 ├── docs/            # spec, architecture, tech_stack, roadmap, perspectives, research, c1_scope,
@@ -156,18 +159,22 @@ ravel-pkm/
 Чек-лист — рабочий инструмент ревью: каждый пункт либо «✅ соблюдается» с
 доказательством, либо «⚠️ осознанное отклонение» со ссылкой на обоснование,
 либо «❌ нарушение → действие». Статусы — на текущее состояние репозитория
-(сверено с кодом 2026-10-29; расхождения правились по обе стороны — текст
-под код и код под текст; док-синхронизация по аудиту 2026-11-03 — открытые
-❌ закрыты, мета-правила переклассифицированы).
+(сверено с кодом 2026-12-25; расхождения правились по обе стороны — текст
+под код и код под текст).
 
 ### SRP — единственная ответственность
 
 - [x] **Ядро не смешивает модель с сериализацией.** `Graph` хранит и валидирует
-      состояние; формат файла знает только `JsonStorage`. Граница — DTO
-      `GraphSnapshot` (`core/include/graph.hpp`, `storage/include/storage.hpp`).
-- [x] **DTO не содержат поведения.** `Node`, `Relation`, `Position`, `NodeType`,
-      `RelationType` — только данные + валидация в конструкторе. Дата-классы
-      помечены комментарием `// DTO`.
+      состояние карты, `Ontology` — словарь типов; формат файла знает только
+      `JsonStorage`. Граница — DTO `GraphSnapshot`
+      (`core/include/validation.hpp`, `storage/include/storage.hpp`).
+- [x] **DTO не содержат доменного поведения.** `Node`, `Relation`, `Position`,
+      `NodeType`, `RelationType` — публичные поля и `operator==`; конструкторов
+      с валидацией и геттеров нет. Инварианты поддерживают владельцы `Graph`
+      и `Ontology` через проверяющий API (implementation.md R24).
+- [x] **Онтология отделена от карты.** `Ontology` отвечает за уникальность имён,
+      цвета и разрешение типов; `Graph` — за согласованность сущностей и их
+      ссылок на типы. Составные мутации остаются у `Graph` (implementation.md R23).
 - [x] **Команды — отдельные типы.** `AddNodeCmd`, `DeleteNodesCmd` и др. в
       `app/include/command.hpp` каждая отвечает ровно за одну мутацию.
 - [ ] **`JsonStorage::Save` делает две вещи: сериализацию и запись в поток.**
@@ -185,8 +192,8 @@ ravel-pkm/
       рамка приходят из онтологии через `NodeView`; кэш полей на айтеме
       обновляется только reconcile: `Change`-in-place при `ResyncScene`
       (2026-10-28), без пересоздания айтема. `RelationItem` — то же самое
-      для `color`/`arrow`/`symmetric`. Скругление честно введено в словарь
-      модели как `rounded_rect` (`IsValidShape`, spec §2).
+      для `color`/`arrow`/`symmetric`. Скругление введено в словарь модели
+      как `rounded_rect` (spec §2).
 
 ### OCP — открыт для расширения, закрыт для модификации
 
@@ -215,9 +222,11 @@ ravel-pkm/
 
 ### LSP — подстановочность
 
-- [x] **В ядре нет наследования** — LSP нерелевантен по построению
-      (композиция + концепты вместо иерархий классов). Это зафиксированное
-      архитектурное решение, а не случайность.
+- [x] **`DomainError` сохраняет контракт `std::invalid_argument`.** Наследник
+      только уточняет тип ошибки и не меняет поведение базового класса:
+      обработчик `invalid_argument` продолжает принимать доменные ошибки.
+      Остальные классы Core используют композицию и концепты без иерархий
+      (implementation.md R25).
 - [x] **Иерархия в UI: `NodeItem : QGraphicsObject`, `RelationItem :
       QGraphicsLineItem`.** Обе корректно переопределяют базовые
       виртуальные функции (`boundingRect`, `paint`, `itemChange`) без
@@ -232,6 +241,9 @@ ravel-pkm/
 
 - [x] **`JsonStorage` — минимальный интерфейс**: два статических метода
       (`Save`/`Load`) + константа версии. Ничего лишнего.
+- [x] **`Ontology` имеет отдельный узкий интерфейс справочника.** `Graph`
+      делегирует операции с типами, не открывая изменяемые словари наружу;
+      клиенты чтения получают только `const&` (implementation.md R23).
 - [x] **Концепты узкие:** `LiveNodeCallback` требует только
       `Fn(const Node&) -> bool`, не тащит в себя зависимостей от `Graph`.
 - [ ] **`Graph` — «толстый» интерфейс (~30+ публичных методов).**

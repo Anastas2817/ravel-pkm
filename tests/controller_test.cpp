@@ -97,7 +97,7 @@ TEST(ControllerSession, SaveWithoutPathReturnsNoPath) {
 // проглатываться и не должна портить сессию.
 TEST(ControllerSession, AddNodeWithUnknownTypeThrowsThrough) {
   ravel::app::Controller c;
-  EXPECT_THROW((void)c.AddNode("n", "missing"), std::invalid_argument);
+  EXPECT_THROW((void)c.AddNode("n", "missing"), ravel::DomainError);
 }
 
 TEST_F(ControllerIoTest, SaveAsWritesFileReadableByStorage) {
@@ -484,7 +484,7 @@ TEST_F(ControllerIoTest, DeleteMixedSelectionIsOneUndoStep) {
   EXPECT_EQ(c.Relations().size(), 0);
 }
 
-TEST_F(ControllerIoTest, DeleteDeadIdThrowsInvalidArgument) {
+TEST_F(ControllerIoTest, DeleteDeadIdThrowsDomainError) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
@@ -493,7 +493,7 @@ TEST_F(ControllerIoTest, DeleteDeadIdThrowsInvalidArgument) {
   // Contract as it stands: core validates and throws, the command does not
   // translate it into CommandError.
   // UI must only send live ids.
-  EXPECT_THROW((void)c.Delete({42}, {}), std::invalid_argument);
+  EXPECT_THROW((void)c.Delete({42}, {}), ravel::DomainError);
 }
 
 TEST_F(ControllerIoTest, ChangeNodeUpdatesFieldsVisibleViaNodes) {
@@ -579,7 +579,7 @@ TEST_F(ControllerIoTest, ChangeNodeUnknownTypeThrowsThrough) {
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
-  EXPECT_THROW((void)c.ChangeNode(0, "n", "missing", "", 1), std::invalid_argument);
+  EXPECT_THROW((void)c.ChangeNode(0, "n", "missing", "", 1), ravel::DomainError);
   // Failed command must not have touched the node nor been pushed: the only
   // undoable step left is AddNode, and Undo removing the node proves it.
   EXPECT_EQ(c.Nodes().front().type, "nt");
@@ -591,7 +591,7 @@ TEST_F(ControllerIoTest, ChangeNodeUnknownIdThrowsThrough) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
-  EXPECT_THROW((void)c.ChangeNode(42, "n", "nt", "", 1), std::invalid_argument);
+  EXPECT_THROW((void)c.ChangeNode(42, "n", "nt", "", 1), ravel::DomainError);
 }
 
 TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelations) {
@@ -659,7 +659,7 @@ TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
-  EXPECT_THROW((void)c.ChangeRelation(0, "missing", ""), std::invalid_argument);
+  EXPECT_THROW((void)c.ChangeRelation(0, "missing", ""), ravel::DomainError);
 }
 
 }  // namespace

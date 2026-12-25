@@ -36,13 +36,13 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
 void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
                            std::string frame_color) {
   if (ontology_node_.contains(name)) {
-    throw std::invalid_argument("Ontology::AddNodeType NodeType already exists");
+    throw DomainError("Ontology::AddNodeType NodeType already exists");
   }
   if (!IsValidHexColor(color)) {
-    throw std::invalid_argument("Ontology::AddNodeType unknown color");
+    throw DomainError("Ontology::AddNodeType unknown color");
   }
   if (!IsValidHexColor(frame_color)) {
-    throw std::invalid_argument("Ontology::AddNodeType unknown frame_color");
+    throw DomainError("Ontology::AddNodeType unknown frame_color");
   }
   ontology_node_.try_emplace(std::move(name),
                              NodeType(std::move(color), shape, std::move(frame_color)));
@@ -51,10 +51,10 @@ void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
 void Ontology::AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                                bool transitive) {
   if (ontology_relation_.contains(name)) {
-    throw std::invalid_argument("Ontology::AddRelationType RelationType already exists");
+    throw DomainError("Ontology::AddRelationType RelationType already exists");
   }
   if (!IsValidHexColor(color)) {
-    throw std::invalid_argument("Ontology::AddRelationType non-valid color");
+    throw DomainError("Ontology::AddRelationType non-valid color");
   }
   ontology_relation_.try_emplace(std::move(name),
                                  RelationType(std::move(color), arrow, symmetric, transitive));

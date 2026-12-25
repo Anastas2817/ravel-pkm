@@ -113,7 +113,7 @@ CommandResult Controller::MoveNode(ravel::NodeId id, ravel::Position to) {
 CommandResult Controller::ChangeNode(ravel::NodeId id, std::string title, std::string type,
                                      std::string description, double size) {
   // No-op guard applies only to LIVE nodes: a dead id must fall through to
-  // the command and throw std::invalid_argument from core (see the
+  // the command and throw DomainError from core (see the
   // ChangeNodeUnknownIdThrowsThrough contract test).
   const std::optional<NodeView> node = FindNode(id);
   if (node.has_value() && node->title == title && node->type == type &&

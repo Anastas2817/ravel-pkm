@@ -47,9 +47,15 @@ class Ontology {
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive);
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
+    if (!ontology_node_.contains(name)) {
+      throw DomainError("Ontology::ResolveNode unknown name");
+    }
     return ontology_node_.at(name);
   }
   [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
+    if (!ontology_relation_.contains(name)) {
+      throw DomainError("Ontology::ResolveRelation unknown name");
+    }
     return ontology_relation_.at(name);
   }
 

@@ -6,11 +6,18 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ravel {
+
+/// Invalid input rejected by Graph or Ontology operations.
+class DomainError : public std::invalid_argument {
+ public:
+  using std::invalid_argument::invalid_argument;
+};
 
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;

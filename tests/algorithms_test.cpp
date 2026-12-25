@@ -165,9 +165,9 @@ TEST(GraphResolveRelationIds, LookupValidationAndEmptyMatch) {
   EXPECT_TRUE(g.ResolveRelationIds(b, a, "is_a").empty());
 
   g.DeleteNodes({b});
-  EXPECT_THROW(g.ResolveRelationIds(a, b, "is_a"), std::invalid_argument);
-  EXPECT_THROW(g.ResolveRelationIds(b, a, "is_a"), std::invalid_argument);
-  EXPECT_THROW(g.ResolveRelationIds(a, a, "unknown"), std::invalid_argument);
+  EXPECT_THROW(g.ResolveRelationIds(a, b, "is_a"), ravel::DomainError);
+  EXPECT_THROW(g.ResolveRelationIds(b, a, "is_a"), ravel::DomainError);
+  EXPECT_THROW(g.ResolveRelationIds(a, a, "unknown"), ravel::DomainError);
 }
 
 namespace {
