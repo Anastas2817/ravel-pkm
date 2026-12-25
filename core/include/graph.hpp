@@ -28,7 +28,7 @@ struct Node {
   NodeId id = 0;
   std::string title;
   std::string type;
-  std::string description;
+  std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
   double size = 1;
 };
 
@@ -44,7 +44,7 @@ struct Relation {
   NodeId from = 0;
   NodeId to = 0;
   std::string type;
-  std::string description;
+  std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
 };
 
 template <typename Fn>
