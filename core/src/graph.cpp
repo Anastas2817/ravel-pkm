@@ -242,7 +242,7 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
     g.node_states_[node.id] = LifeState::Alive;
   }
   // Historical id gaps stay non-restorable (ADR-002).
-  g.relations_ = std::vector<Relation>(src.next_id_relation, Relation(0, 0, 0, ""));
+  g.relations_ = std::vector<Relation>(src.next_id_relation, Relation(0, 0, 0, "", ""));
   g.relation_states_ = std::vector<LifeState>(src.next_id_relation, LifeState::Dead);
   for (const Relation& relation : src.relations) {
     g.relations_[relation.id] = relation;
