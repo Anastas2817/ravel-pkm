@@ -1,6 +1,8 @@
 #ifndef RAVEL_UI_INCLUDE_ADD_NODETYPE_DIALOG_HPP_
 #define RAVEL_UI_INCLUDE_ADD_NODETYPE_DIALOG_HPP_
 
+#include "types.hpp"
+
 #include <QColor>
 #include <QComboBox>
 #include <QDialog>
@@ -16,7 +18,7 @@ class AddNodeTypeDialog : public QDialog {
   AddNodeTypeDialog(const QStringList& shapes, QWidget* parent = nullptr);
   [[nodiscard]] QString name() const;
   [[nodiscard]] QColor color() const;
-  [[nodiscard]] QString shape() const;
+  [[nodiscard]] Shape shape() const;
   [[nodiscard]] QColor frame_color() const;
 
  private:

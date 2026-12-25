@@ -46,7 +46,7 @@ class ControllerIoTest : public ::testing::Test {
 // задаётся загруженным файлом).
 void WriteGraphWithOntology(const fs::path& p) {
   ravel::Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", "solid", false, true);
   std::ofstream out(p, std::ios::binary);
   ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
@@ -147,7 +147,8 @@ TEST_F(ControllerIoTest, SaveAsSerializationFailureReturnsIoErrorAndRemovesTemp)
   ravel::app::Controller c;
   // nlohmann::json строго проверяет UTF-8 при dump(): это детерминированно
   // загоняет SaveAs в catch без платформенных привилегий и моков файловой системы.
-  ASSERT_TRUE(c.AddNodeType(std::string{"bad\xff"}, "#112233", "rect", "#445566").has_value());
+  ASSERT_TRUE(
+      c.AddNodeType(std::string{"bad\xff"}, "#112233", ravel::Shape::rect, "#445566").has_value());
 
   const auto res = c.SaveAs(good_path_);
   ASSERT_FALSE(res.has_value());
@@ -206,8 +207,8 @@ TEST_F(ControllerIoTest, CommandFlowAfterOpen) {
 // std::map был очевиден: "at" < "nt".
 void WriteGraphWithTwoNodeTypes(const fs::path& p) {
   ravel::Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
-  g.AddNodeType("at", "#aabbcc", "oval", "#ddeeff");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddNodeType("at", "#aabbcc", ravel::Shape::oval, "#ddeeff");
   std::ofstream out(p, std::ios::binary);
   ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
 }
@@ -280,7 +281,7 @@ TEST_F(ControllerIoTest, NodesMapsNodeAndResolvedTypeFields) {
   EXPECT_DOUBLE_EQ(v.size, 2.5);
   EXPECT_EQ(v.type, "at");
   EXPECT_EQ(v.color, "#aabbcc");
-  EXPECT_EQ(v.shape, "oval");
+  EXPECT_EQ(v.shape, ravel::Shape::oval);
   EXPECT_EQ(v.frame_color, "#ddeeff");
 }
 
@@ -526,8 +527,8 @@ TEST_F(ControllerIoTest, ChangeNodeNoOpDoesNotAddUndoStep) {
 TEST_F(ControllerIoTest, ChangeNodeTypeChangeResolvesNewStyle) {
   {
     ravel::Graph g;
-    g.AddNodeType("nt", "#112233", "rect", "#445566");
-    g.AddNodeType("nt2", "#AABBCC", "oval", "#DDEEFF");
+    g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+    g.AddNodeType("nt2", "#AABBCC", ravel::Shape::oval, "#DDEEFF");
     std::ofstream out(good_path_, std::ios::binary);
     ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
@@ -541,7 +542,7 @@ TEST_F(ControllerIoTest, ChangeNodeTypeChangeResolvesNewStyle) {
   ASSERT_EQ(nodes.size(), 1);
   EXPECT_EQ(nodes.front().type, "nt2");
   EXPECT_EQ(nodes.front().color, "#AABBCC");
-  EXPECT_EQ(nodes.front().shape, "oval");
+  EXPECT_EQ(nodes.front().shape, ravel::Shape::oval);
   EXPECT_EQ(nodes.front().frame_color, "#DDEEFF");
 }
 
@@ -596,7 +597,7 @@ TEST_F(ControllerIoTest, ChangeNodeUnknownIdThrowsThrough) {
 TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelations) {
   {
     ravel::Graph g;
-    g.AddNodeType("nt", "#112233", "rect", "#445566");
+    g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
     g.AddRelationType("rt", "#112233", "solid", false, true);
     g.AddRelationType("rt2", "#AABBCC", "dashed", true, false);
     std::ofstream out(good_path_, std::ios::binary);

@@ -1,6 +1,7 @@
 #ifndef RAVEL_CORE_INCLUDE_ONTOLOGY_HPP_
 #define RAVEL_CORE_INCLUDE_ONTOLOGY_HPP_
 
+#include "types.hpp"
 #include "validation.hpp"
 
 #include <map>
@@ -10,36 +11,12 @@
 
 namespace ravel {
 
-class NodeType {  // DTO
- public:
-  NodeType(std::string color, std::string shape, std::string frame_color)
-      : color_(IsValidHexColor(color)
-                   ? std::move(color)
-                   : throw std::invalid_argument("NodeType::NodeType non-valid color")),
-        shape_(IsValidShape(shape)
-                   ? std::move(shape)
-                   : throw std::invalid_argument("NodeType::NodeType non-valid shape")),
-        frame_color_(
-            IsValidHexColor(frame_color)
-                ? std::move(frame_color)
-                : throw std::invalid_argument("NodeType::NodeType non-valid frame_color")) {
-  }
-
-  [[nodiscard]] const std::string& color() const noexcept {
-    return color_;
-  }
-  [[nodiscard]] const std::string& shape() const noexcept {
-    return shape_;
-  }
-  [[nodiscard]] const std::string& frame_color() const noexcept {
-    return frame_color_;
-  }
+struct NodeType {  // DTO
   bool operator==(const NodeType& other) const = default;
 
- private:
-  std::string color_ = "#000000";
-  std::string shape_ = "rect";
-  std::string frame_color_ = "#000000";
+  std::string color = "#000000";
+  Shape shape = Shape::rect;
+  std::string frame_color = "#000000";
 };
 
 class RelationType {  // DTO
@@ -76,30 +53,53 @@ class RelationType {  // DTO
   bool transitive_ = false;
 };
 
+using NodeTypes = std::map<std::string, NodeType>;
+using RelationTypes = std::map<std::string, RelationType>;
+
 class Ontology {
  public:
   bool operator==(const Ontology&) const noexcept = default;
 
-  [[nodiscard]] const std::map<std::string, NodeType>& ontology_node() const noexcept {
+  [[nodiscard]] const NodeTypes& ontology_node() const noexcept {
     return ontology_node_;
   }
-  [[nodiscard]] const std::map<std::string, RelationType>& ontology_relation() const noexcept {
+  [[nodiscard]] const RelationTypes& ontology_relation() const noexcept {
     return ontology_relation_;
   }
 
-  void FromSnapshot(std::map<std::string, NodeType> ontology_node,
-                    std::map<std::string, RelationType> ontology_relation) {
-    ontology_node_ = std::move(ontology_node);
-    ontology_relation_ = std::move(ontology_relation);
+  [[nodiscard]] static Ontology FromSnapshot(const NodeTypeSnapshots& ontology_node,
+                                             RelationTypes ontology_relation) {
+    Ontology o;
+    o.ontology_relation_ = std::move(ontology_relation);
+    try {
+      for (const auto& [name, type] : ontology_node) {
+        if (!IsValidHexColor(type.color) || !IsValidHexColor(type.frame_color)) {
+          throw std::runtime_error("Ontology::FromSnapshot invalid node type color");
+        }
+        o.ontology_node_.try_emplace(
+            name, NodeType{type.color, ShapeFromString(type.shape), type.frame_color});
+      }
+    } catch (const std::out_of_range&) {
+      throw std::runtime_error("Ontology::FromSnapshot invalid node type shape");
+    }
+    return o;
   }
 
-  void AddNodeType(std::string name, std::string color, std::string shape,
-                   std::string frame_color) {
+  void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
     if (ontology_node_.contains(name)) {
       throw std::invalid_argument("Ontology::AddNodeType NodeType already exists");
     }
-    ontology_node_.try_emplace(
-        std::move(name), NodeType(std::move(color), std::move(shape), std::move(frame_color)));
+    if (!IsValidShape(shape)) {
+      throw std::invalid_argument("Ontology::AddNodeType unknown shape");
+    }
+    if (!IsValidHexColor(color)) {
+      throw std::invalid_argument("Ontology::AddNodeType unknown color");
+    }
+    if (!IsValidHexColor(frame_color)) {
+      throw std::invalid_argument("Ontology::AddNodeType unknown frame_color");
+    }
+    ontology_node_.try_emplace(std::move(name),
+                               NodeType(std::move(color), shape, std::move(frame_color)));
   }
   void AddRelationType(std::string name, std::string color, std::string arrow, bool symmetric,
                        bool transitive) {
@@ -124,8 +124,8 @@ class Ontology {
   }
 
  private:
-  std::map<std::string, NodeType> ontology_node_;
-  std::map<std::string, RelationType> ontology_relation_;
+  NodeTypes ontology_node_;
+  RelationTypes ontology_relation_;
 };
 
 }  // namespace ravel

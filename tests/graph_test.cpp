@@ -19,7 +19,7 @@ using ravel::RelationType;
 
 TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
   Graph g;
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId id = g.AddNode("Вещественная прямая", "model");
   EXPECT_THROW(g.AddNode("Сложение", "function"),
                std::invalid_argument);  // инвариант 5: тип есть в словаре
@@ -36,7 +36,7 @@ TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
   EXPECT_FALSE(g.HasNode(0));
   EXPECT_FALSE(g.HasNode(std::numeric_limits<NodeId>::max()));
 
-  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
   const NodeId id = g.AddNode("Первый", "model");
   const ravel::Position pos{10.0, 20.0};
   g.MoveNode(id, pos);
@@ -49,7 +49,7 @@ TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
 
 TEST(GraphSparseAccess, IsolatedNodeQueriesReturnEmpty) {
   Graph g;
-  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
   g.AddRelationType("is_a", "#000000", "solid", false, true);
   const NodeId from = g.AddNode("A", "model");
   const NodeId to = g.AddNode("B", "model");
@@ -68,7 +68,7 @@ TEST(GraphSparseAccess, IsolatedNodeQueriesReturnEmpty) {
 TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
   Graph g;
   g.AddRelationType("has_special_case", "#3ba895", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId from = g.AddNode("Признак Дирихле", "model");
   NodeId to = g.AddNode("Признак Лейбница", "model");
   const RelationId id = g.AddRelation(from, to, "has_special_case");
@@ -92,7 +92,7 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
 
 TEST(GraphHasRelation, NegativeRelation) {
   Graph g;
-  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
   g.AddRelationType("isomorphic_to", "#000000", "solid", true, true);
   EXPECT_FALSE(g.HasRelation(0));
   NodeId from = g.AddNode("ряд", "model");
@@ -107,7 +107,7 @@ TEST(GraphHasRelation, NegativeRelation) {
 TEST(GraphDeleteNodes, DeleteAccess) {
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId from = g.AddNode("Признак Дирихле", "model");
   NodeId to1 = g.AddNode("Признак Лейбница", "model");
   NodeId to2 = g.AddNode("Признак Абеля", "model");
@@ -127,7 +127,7 @@ TEST(GraphDeleteNodes, DeleteAccess) {
 
 TEST(GraphMoveNode, SetNewHandPosition) {
   Graph g;
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId id = g.AddNode("Датчик Холла", "model", "лаба по физике", 1);
   g.MoveNode(id, {100.0, 100.0});
   std::optional<ravel::Position> before = g.GetPosition(id);
@@ -149,7 +149,7 @@ TEST(GraphMoveNode, SetNewHandPosition) {
 
 TEST(GraphGetNeighbors, ReturnsAdjacentNodes) {
   Graph g;
-  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
   g.AddRelationType("is_a", "#000000", "solid", false, true);
   g.AddRelationType("has_part", "#000000", "solid", false, true);
   NodeId to = g.AddNode("фигура", "model");
@@ -165,7 +165,7 @@ TEST(GraphGetNeighbors, ReturnsAdjacentNodes) {
 
 TEST(GraphAddNodeWithRelations, CreatesAccessEntry) {
   Graph g;
-  g.AddNodeType("model", "#000000", "rect", "#000000");
+  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
   g.AddRelationType("reduce_to", "#000000", "solid", false, true);
   NodeId to1 = g.AddNode("Уравнения с разделяющимися переменными", "model");
   NodeId from1 = g.AddNode("Уравнения, сводящиеся к однородным", "model");
@@ -212,7 +212,7 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -234,7 +234,7 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   EXPECT_EQ(g.next_id_relation(), src.next_id_relation);
 
   std::map<std::string, NodeType> right_node_types;
-  right_node_types.emplace("model", NodeType("#000000", "rect", "#000000"));
+  right_node_types.emplace("model", NodeType("#000000", ravel::Shape::rect, "#000000"));
   EXPECT_EQ(g.ontology_node(), right_node_types);
 
   std::map<std::string, RelationType> right_relation_types;
@@ -299,7 +299,7 @@ TEST(GraphFromSnapshot, EmptySnapshot) {
 TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   GraphSnapshot src;
   src.next_id_node = 1;
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.nodes.emplace_back(0, "Нулевой", "model");
   const ravel::Position pos{3.0, 4.0};
   src.positions.push_back(pos);
@@ -321,7 +321,7 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   GraphSnapshot src;
   src.next_id_node = 1;
   src.next_id_relation = 2;
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("is_a", RelationType("#000000", "solid", false, true));
   src.nodes.emplace_back(0, "Нулевой", "model");
   src.positions.push_back(std::nullopt);
@@ -348,7 +348,7 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
 
 TEST(GraphFromSnapshot, TypesOnlyEmptySnapshotRoundTrip) {
   GraphSnapshot src;
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("is_a", RelationType("#000000", "solid", false, true));
 
   const GraphSnapshot dest = Graph::FromSnapshot(src).ToSnapshot();
@@ -384,7 +384,7 @@ TEST(GraphFromSnapshot, NextLessThanMaxId) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -411,7 +411,7 @@ TEST(GraphFromSnapshot, NonPositiveNodeSize) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -429,7 +429,7 @@ TEST(GraphFromSnapshot, InvalidNodeType) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -454,7 +454,7 @@ TEST(GraphFromSnapshot, InvalidRelationType) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -479,7 +479,7 @@ TEST(GraphFromSnapshot, RelationToNonExistentTo) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -504,7 +504,7 @@ TEST(GraphFromSnapshot, RelationToNonExistentFrom) {
   src.next_id_node = 9;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -530,7 +530,7 @@ TEST(GraphFromSnapshot, NextIdNodeTooBig) {
   src.next_id_node = 100000000000000000;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -554,7 +554,7 @@ TEST(GraphFromSnapshot, RepeatedIdNode) {
   src.next_id_node = 100;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -578,7 +578,7 @@ TEST(GraphFromSnapshot, RepeatedIdRelation) {
   src.next_id_node = 100;
   src.next_id_relation = 5;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   const NodeId kAliveNode1 = 1;
@@ -602,7 +602,7 @@ TEST(GraphForEachLive, TryIterate) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", "solid", false, true);
   src.AddRelationType("boils_down_to", "#000000", "solid", false, true);
-  src.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
   [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
@@ -670,7 +670,7 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", "solid", false, true);
   src.AddRelationType("boils_down_to", "#000000", "solid", false, true);
-  src.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
   NodeId node3 = src.AddNodeWithRelations(
@@ -690,7 +690,7 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
 
   NodeId right_next_id_node = src.next_id_node();
   NodeId right_next_id_relation = src.next_id_relation();
-  std::map<std::string, NodeType> right_ontology_node = src.ontology_node();
+  ravel::NodeTypeSnapshots right_ontology_node{{"model", {"#4a90d9", "rect", "#000000"}}};
   std::map<std::string, RelationType> right_ontology_relation = src.ontology_relation();
   std::vector<Node> right_nodes;
   std::vector<std::optional<ravel::Position>> right_positions;
@@ -729,7 +729,7 @@ TEST(GraphDeleteRelations, DuplicateRelationIdsInArgument) {
   // вырожденный случай корректного запроса, не ошибка.
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId from = g.AddNode("Числовой ряд", "model");
   NodeId to = g.AddNode("Функциональный ряд", "model");
   const RelationId id1 = g.AddRelation(from, to, "has_special_case");
@@ -754,7 +754,7 @@ TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
   // Тот же контракт идемпотентности для DeleteNodes: повтор id удаляет один раз.
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId from = g.AddNode("Числовой ряд", "model");
   NodeId to = g.AddNode("Функциональный ряд", "model");
   NodeId big = g.AddNode("Ряд", "model");
@@ -778,7 +778,7 @@ TEST(GraphDelete, MixedSelectionOneGesture) {
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
   g.AddRelationType("generalizes", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId a = g.AddNode("Числовой ряд", "model");
   const NodeId b = g.AddNode("Функциональный ряд", "model");
   const NodeId c = g.AddNode("Степенной ряд", "model");
@@ -804,7 +804,7 @@ TEST(GraphDelete, ReturnedIdsDriveFullUndo) {
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
   g.AddRelationType("generalizes", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId a = g.AddNode("Числовой ряд", "model");
   const NodeId b = g.AddNode("Функциональный ряд", "model");
   const NodeId c = g.AddNode("Степенной ряд", "model");
@@ -828,7 +828,7 @@ TEST(GraphDelete, DelegatesMatchSingleEntryPoint) {
   // результат обязан совпадать с прямым вызовом Delete (сверка всей сессии).
   auto build = [](Graph& g, NodeId& a, NodeId& b, RelationId& r) {
     g.AddRelationType("has_special_case", "#000000", "solid", false, true);
-    g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+    g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
     a = g.AddNode("Числовой ряд", "model");
     b = g.AddNode("Функциональный ряд", "model");
     r = g.AddRelation(a, b, "has_special_case");
@@ -871,7 +871,7 @@ TEST(GraphDelete, DeadIdThrows) {
   // Граница контракта прежняя: id, мёртвый до вызова, — ошибка.
   Graph g;
   g.AddRelationType("has_special_case", "#000000", "solid", false, true);
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId a = g.AddNode("Числовой ряд", "model");
   const NodeId b = g.AddNode("Функциональный ряд", "model");
   const RelationId r = g.AddRelation(a, b, "has_special_case");
@@ -889,7 +889,7 @@ TEST(GraphFromSnapshot, IdBeyondNextIdUnsorted) {
   src.next_id_node = 4;
   src.next_id_relation = 2;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   src.nodes.emplace_back(1, "Ряд Дирихле", "model");
@@ -910,7 +910,7 @@ TEST(GraphFromSnapshot, UnsortedOrderAccepted) {
   src.next_id_node = 4;
   src.next_id_relation = 2;
 
-  src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("has_special_case", RelationType("#000000", "solid", false, true));
 
   src.nodes.emplace_back(3, "Телескопический ряд", "model");
@@ -935,7 +935,7 @@ TEST(GraphRestoreNodes, ToResurrectNodes) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", "solid", false, true);
   src.AddRelationType("boils_down_to", "#000000", "solid", false, true);
-  src.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
   [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
@@ -966,7 +966,7 @@ TEST(GraphRestoreNodes, ToResurrectRelations) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", "solid", false, true);
   src.AddRelationType("boils_down_to", "#000000", "solid", false, true);
-  src.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
   [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
@@ -1000,7 +1000,7 @@ TEST(GraphFromSnapshot, PositionsCountMismatch) {
     GraphSnapshot src;
     src.next_id_node = 3;
     src.next_id_relation = 1;
-    src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+    src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
     src.nodes.emplace_back(1, "Ряд Дирихле", "model");
     src.nodes.emplace_back(2, "Гармонический ряд", "model");
     for (std::size_t i = 0; i < pos_count; ++i) {
@@ -1021,7 +1021,7 @@ TEST(GraphFromSnapshot, NonFinitePosition) {
     GraphSnapshot src;
     src.next_id_node = 2;
     src.next_id_relation = 1;
-    src.ontology_node.emplace("model", NodeType("#000000", "rect", "#000000"));
+    src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
     src.nodes.emplace_back(1, "Ряд Дирихле", "model");
     src.positions.push_back(ravel::Position{x, y});
     return src;
@@ -1039,7 +1039,7 @@ TEST(GraphToSnapshot, PositionsParallelToLiveNodes) {
   // параллельно nodes. Пропуск здесь = тихая потеря ручного размещения при
   // сохранении и разреженный positions_ после загрузки.
   Graph g;
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId keep = g.AddNode("Числовой ряд", "model");
   NodeId moved = g.AddNode("Функциональный ряд", "model");
   NodeId dead = g.AddNode("Признак Лейбница", "model");
@@ -1059,7 +1059,7 @@ TEST(GraphRestoreNodes, PositionSurvivesDeleteRestore) {
   // ADR-003, следствие 4: кадастр позиций переживает анабиоз — undo удаления
   // возвращает узлу его ручное размещение.
   Graph g;
-  g.AddNodeType("model", "#4a90d9", "rect", "#000000");
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   [[maybe_unused]] NodeId a = g.AddNode("Числовой ряд", "model");
   NodeId b = g.AddNode("Функциональный ряд", "model");
   g.MoveNode(b, {42.0, -7.5});
@@ -1078,7 +1078,7 @@ constexpr std::uint64_t kMaxEntities = 1'000'000;
 
 GraphSnapshot SnapshotWithTypes() {
   GraphSnapshot src;
-  src.ontology_node.emplace("nt", NodeType("#112233", "rect", "#445566"));
+  src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot("#112233", "rect", "#445566"));
   src.ontology_relation.emplace("rt", RelationType("#112233", "solid", false, true));
   return src;
 }
@@ -1111,15 +1111,48 @@ void ExpectSnapshotError(const GraphSnapshot& src, const char* message) {
 
 TEST(GraphValidation, DuplicateOntologyTypesThrow) {
   Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", "solid", false, true);
-  EXPECT_THROW(g.AddNodeType("nt", "#112233", "rect", "#445566"), std::invalid_argument);
+  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566"),
+               std::invalid_argument);
   EXPECT_THROW(g.AddRelationType("rt", "#112233", "solid", false, true), std::invalid_argument);
+}
+
+TEST(GraphValidation, NodeTypeFieldsArePublic) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rounded_rect, "#445566");
+
+  const NodeType& type = g.ResolveNode("nt");
+  EXPECT_EQ(type.color, "#112233");
+  EXPECT_EQ(type.shape, ravel::Shape::rounded_rect);
+  EXPECT_EQ(type.frame_color, "#445566");
+}
+
+TEST(GraphValidation, InvalidNodeTypeDefinitionsThrow) {
+  Graph g;
+  EXPECT_THROW(g.AddNodeType("nt", "invalid", ravel::Shape::rect, "#445566"),
+               std::invalid_argument);
+  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "invalid"),
+               std::invalid_argument);
+  EXPECT_THROW(g.AddNodeType("nt", "#112233", static_cast<ravel::Shape>(255), "#445566"),
+               std::invalid_argument);
+}
+
+TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsThrow) {
+  GraphSnapshot src;
+  src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot{"invalid", "rect", "#445566"});
+  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+
+  src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "rect", "invalid"};
+  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+
+  src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "invalid", "#445566"};
+  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
 }
 
 TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
   Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", "solid", false, true);
   const auto id = g.AddNode("n", "nt");
 
@@ -1132,7 +1165,7 @@ TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
 
 TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
   Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", "solid", false, true);
   const auto id = g.AddNode("n", "nt", "description", 2);
   const auto rid = g.AddRelation(id, id, "rt", "relation description");

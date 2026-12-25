@@ -140,31 +140,33 @@ class Graph {
     return next_id_relation_;
   }
 
-  [[nodiscard]] const std::map<std::string, NodeType>& ontology_node()
-      const noexcept {  /// @return Const
-    /// reference to the type dictionary. Lifetime is bound to *this; do not store the reference
-    /// beyond the Graph's lifetime.
+  /// @return Const reference to the type dictionary. Lifetime is bound to *this (ontology_);
+  /// do not store the reference beyond the Graph's lifetime.
+  [[nodiscard]] const NodeTypes& ontology_node() const noexcept {
     return ontology_.ontology_node();
   }
-  [[nodiscard]] const std::map<std::string, RelationType>& ontology_relation()
-      const noexcept {  /// @return
-    /// Const reference to the type dictionary. Lifetime is bound to *this; do not store the
-    /// reference beyond the Graph's lifetime.
+  /// @return Const reference to the type dictionary. Lifetime is bound to *this (ontology_);
+  /// do not store the reference beyond the Graph's lifetime.
+  [[nodiscard]] const RelationTypes& ontology_relation() const noexcept {
     return ontology_.ontology_relation();
   }
-  void AddNodeType(std::string name, std::string color, std::string shape,
-                   std::string frame_color) {
-    ontology_.AddNodeType(std::move(name), std::move(color), std::move(shape),
-                          std::move(frame_color));
+  /// @throws std::invalid_argument if a node type with this name already exists or its definition
+  /// is invalid.
+  void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
+    ontology_.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
   }
+  /// @throws std::invalid_argument if a relation type with this name already exists or its
+  /// definition is invalid.
   void AddRelationType(std::string name, std::string color, std::string arrow, bool symmetric,
                        bool transitive) {
     ontology_.AddRelationType(std::move(name), std::move(color), std::move(arrow), symmetric,
                               transitive);
   }
+  /// @throws std::out_of_range if no node type with this name exists.
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
     return ontology_.ResolveNode(name);
   }
+  /// @throws std::out_of_range if no relation type with this name exists.
   [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
     return ontology_.ResolveRelation(name);
   }

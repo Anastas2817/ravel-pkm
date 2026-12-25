@@ -144,8 +144,7 @@ std::vector<NodeView> Controller::Nodes() const {
   s_.g.ForEachLiveNode([this, &result](const Node& node) {
     const ravel::NodeType& t = s_.g.ResolveNode(node.type());
     result.emplace_back(node.id(), node.title(), node.description(), node.size(),
-                        s_.g.GetPosition(node.id()), node.type(), t.color(), t.shape(),
-                        t.frame_color());
+                        s_.g.GetPosition(node.id()), node.type(), t.color, t.shape, t.frame_color);
     return true;
   });
   return result;
@@ -217,9 +216,9 @@ std::vector<uint8_t> Controller::HubHints() const {
   return FindHubHints(s_.g);
 }
 
-ControllerResult Controller::AddNodeType(std::string name, std::string color, std::string shape,
+ControllerResult Controller::AddNodeType(std::string name, std::string color, Shape shape,
                                          std::string frame_color) {
-  s_.g.AddNodeType(std::move(name), std::move(color), std::move(shape), std::move(frame_color));
+  s_.g.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
   return {};
 }
 

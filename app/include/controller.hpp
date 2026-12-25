@@ -25,14 +25,14 @@ struct NodeView {  // DTO
 
   std::string type;
   std::string color;
-  std::string shape;
+  Shape shape;
   std::string frame_color;
 };
 
 struct NodeTypeView {  // DTO
   std::string name;
   std::string color;
-  std::string shape;
+  Shape shape;
   std::string frame_color;
 };
 
@@ -84,7 +84,7 @@ class Controller {
   }
   std::vector<std::uint8_t> HubHints() const;
 
-  ControllerResult AddNodeType(std::string name, std::string color, std::string shape,
+  ControllerResult AddNodeType(std::string name, std::string color, Shape shape,
                                std::string frame_color);
 
  private:

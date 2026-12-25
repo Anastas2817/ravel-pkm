@@ -161,7 +161,7 @@ void MainWindow::ResyncScene() {
     if (item == nullptr) {
       item = new NodeItem(view.id, QString::fromStdString(view.title),
                           QString::fromStdString(view.type), view.size, rect,
-                          QString::fromStdString(view.color), view.shape,
+                          QString::fromStdString(view.color), ShapeToString(view.shape),
                           QString::fromStdString(view.frame_color));
       scene_->addItem(item);
       connect(item, &NodeItem::MoveFinished, this, &MainWindow::OnNodeMoved);
@@ -184,7 +184,7 @@ void MainWindow::ResyncScene() {
     const QString title = QString::fromStdString(view.title);
     const QString type = QString::fromStdString(view.type);
     if (item->title() != title || item->GetType() != type) {
-      item->Change(title, type, QString::fromStdString(view.color), view.shape,
+      item->Change(title, type, QString::fromStdString(view.color), ShapeToString(view.shape),
                    QString::fromStdString(view.frame_color));
     }
   }
@@ -307,9 +307,9 @@ void MainWindow::OnSceneDoubleClick(QPointF pos) {
         return;
       }
       try {
-        [[maybe_unused]] const auto result = controller_.AddNodeType(
-            name.toStdString(), type_dlg.color().name().toStdString(),
-            type_dlg.shape().toStdString(), type_dlg.frame_color().name().toStdString());
+        [[maybe_unused]] const auto result =
+            controller_.AddNodeType(name.toStdString(), type_dlg.color().name().toStdString(),
+                                    type_dlg.shape(), type_dlg.frame_color().name().toStdString());
         dlg.AddNodeType(name);
       } catch (const std::exception& e) {
         QMessageBox::warning(&dlg, tr("Ошибка создания"), QString::fromUtf8(e.what()));

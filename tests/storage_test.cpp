@@ -22,7 +22,7 @@ using ravel::RelationType;
 
 TEST(StorageLoadSave, RoundTrip) {
   GraphSnapshot src;
-  src.ontology_node.emplace("model", NodeType("#002030", "rect", "#a0500b"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
   src.ontology_relation.emplace("reduce_to", RelationType("#003d00", "dashed", false, true));
 
   src.nodes.push_back(
@@ -68,7 +68,7 @@ TEST(StorageLoadSave, ValidEmpty) {
 
 TEST(StorageLoadSave, SurvivalOfLoners) {
   GraphSnapshot src;
-  src.ontology_node.emplace("model", NodeType("#002030", "rect", "#a0500b"));
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
   src.ontology_relation.emplace("reduce_to", RelationType("#003d00", "dashed", false, true));
   src.nodes.push_back(
       Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
@@ -540,6 +540,27 @@ TEST(StorageLoad, StrangeNodeType) {
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
+}
+
+TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
+  std::stringstream ss{R"({
+          "format_version": 3,
+          "next_id_node": 0,
+          "next_id_relation": 0,
+          "node_types": [
+            {"name": "nt", "color": "#112233", "shape": "unknown",
+            "frame_color": "#445566"}
+          ],
+          "relation_types": [],
+          "nodes": [],
+          "relations": [],
+          "positions": [],
+          "allowed_cycles": []
+      })"};
+
+  const GraphSnapshot snapshot = JsonStorage::Load(ss).snapshot;
+  EXPECT_EQ(snapshot.ontology_node.at("nt").shape, "unknown");
+  EXPECT_THROW(Graph::FromSnapshot(snapshot), std::runtime_error);
 }
 
 TEST(StorageLoad, StrangeRelationType) {
@@ -1230,7 +1251,7 @@ namespace {
 
 GraphSnapshot StorageSnapshotWithTypes() {
   GraphSnapshot src;
-  src.ontology_node.emplace("nt", NodeType("#112233", "rect", "#445566"));
+  src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot("#112233", "rect", "#445566"));
   src.ontology_relation.emplace("rt", RelationType("#112233", "solid", false, true));
   return src;
 }

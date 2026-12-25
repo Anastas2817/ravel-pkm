@@ -301,7 +301,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     // types only (no nodes/relations yet) — dropping it would turn a valid
     // saved session into a graph where AddNode rejects every known type.
     Graph g;
-    g.ontology_.FromSnapshot(src.ontology_node, src.ontology_relation);
+    g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
     return g;
   }
   if (src.next_id_node == 0 &&
@@ -364,7 +364,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
   g.next_id_node_ = src.next_id_node;
   g.next_id_relation_ = src.next_id_relation;
 
-  g.ontology_.FromSnapshot(src.ontology_node, src.ontology_relation);
+  g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
 
   // placeholder ADR-002 11
   g.nodes_ = std::vector<Node>(src.next_id_node, Node(0, "", "", ""));
@@ -395,7 +395,10 @@ GraphSnapshot Graph::ToSnapshot() const {
   GraphSnapshot dest;
   dest.next_id_node = next_id_node_;
   dest.next_id_relation = next_id_relation_;
-  dest.ontology_node = ontology_.ontology_node();
+  for (const auto& [name, type] : ontology_.ontology_node()) {
+    dest.ontology_node.try_emplace(
+        name, NodeTypeSnapshot{type.color, ShapeToString(type.shape), type.frame_color});
+  }
   dest.ontology_relation = ontology_.ontology_relation();
 
   for (NodeId i = 0; i < next_id_node_; ++i) {

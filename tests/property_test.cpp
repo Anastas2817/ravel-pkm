@@ -123,7 +123,7 @@ void RoundTrip(const ravel::Graph& g) {
 void RunFuzz(std::uint32_t seed) {
   Rng rng(seed);
   ravel::Graph g;
-  g.AddNodeType("nt", "#112233", "rect", "#445566");
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", "solid", false, true);
   const ravel::Graph initial = g;  // оракул полного undo: конечная цель отката
 
@@ -329,7 +329,7 @@ void RunControllerFuzz(std::uint32_t seed) {
       ("ravel_controller_property_" + std::to_string(seed) + ".json");
   {
     ravel::Graph g;
-    g.AddNodeType("nt", "#112233", "rect", "#445566");
+    g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
     g.AddRelationType("rt", "#112233", "solid", false, true);
     std::ofstream out(source, std::ios::binary);
     ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);

@@ -52,9 +52,9 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   for (const auto& [name, node_type] : g.ontology_node) {
     json type;
     type["name"] = name;
-    type["color"] = node_type.color();
-    type["shape"] = node_type.shape();
-    type["frame_color"] = node_type.frame_color();
+    type["color"] = node_type.color;
+    type["shape"] = node_type.shape;
+    type["frame_color"] = node_type.frame_color;
     j["node_types"].push_back(type);
   }
 
@@ -148,9 +148,9 @@ FileDoc JsonStorage::Load(std::istream& in) {
       if (g.ontology_node.find(name) != g.ontology_node.end()) {
         throw std::runtime_error("JsonStorage::Load: repeated NodeTypes");
       }
-      g.ontology_node.emplace(
-          name, NodeType(el.at("color").get<std::string>(), el.at("shape").get<std::string>(),
-                         el.at("frame_color").get<std::string>()));
+      g.ontology_node.emplace(name, NodeTypeSnapshot{el.at("color").get<std::string>(),
+                                                     el.at("shape").get<std::string>(),
+                                                     el.at("frame_color").get<std::string>()});
     }
     for (const json& el : j.at("relation_types")) {
       const std::string name = el.at("name").get<std::string>();

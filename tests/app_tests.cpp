@@ -9,7 +9,7 @@ namespace {
 
 ravel::Graph MakeGraphWithTypes() {
   ravel::Graph g;
-  g.AddNodeType("concept", "#112233", "rect", "#445566");
+  g.AddNodeType("concept", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("is_a", "#112233", "solid", true, true);
   return g;
 }
