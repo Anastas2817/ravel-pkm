@@ -66,7 +66,7 @@ FDoc --> Snapshot
 
 legend bottom
   Состояние на 2026-12-10. Graph хранит модель и инварианты. CommandChronicle — летопись команд с курсором: undo/redo двигают bookmark, вариант AnyCommand.
-  Controller — единственный посредник UI↔Graph: мутации только через команды (инвариант 7), чтение — через DTO NodeView/RelationView.
+  Controller — единственный посредник UI↔Graph: мутации карты — через команды (инвариант 7; словарь онтологии вне летописи), чтение — через DTO NodeView/RelationView.
   UI: MainWindow + CanvasView; ResyncScene сопоставляет сцену с read-моделью по id и обновляет живые айтемы через Change-in-place.
   Algorithms: FindCycleHints (циклы R20), FindHubHints (хабы, ADR-004; петля даёт 1 к степени). Тень хаба живёт на NodeItem, MainWindow обновляет её через HubHints.
   allowed_cycles: владение сессией, pull-фильтрация при мутациях, пометка жестом Firefly (R21); сериализуются в FileDoc вместе со snapshot.
