@@ -199,15 +199,6 @@ class Graph {
   /// @return the node as it was before the change (undo surface).
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
   std::vector<RelationId> ResolveRelationIds(NodeId from, NodeId to, const std::string& type) const;
-  // Composite convenience: AddNode + AddRelation(s) in one validated call.
-  // A real UI scenario exists (create a node already linked), but the
-  // composition itself does not need Graph's privacy — candidate for moving
-  // to the App layer (built on public AddNode/AddRelation) once the UI
-  // scenario lands. Until then it stays, covered by tests.
-  NodeId AddNodeWithRelations(std::string title, const std::string& type,
-                              const std::vector<std::pair<NodeId, std::string>>& froms,
-                              const std::vector<std::pair<NodeId, std::string>>& tos,
-                              std::string description = "", double size = 1);
   /// @return previous position, or std::nullopt if the node had none.
   std::optional<Position> MoveNode(NodeId id, Position pos);
   // implementation.md ("Deletion contract" section) - idempotence for delete*
@@ -228,28 +219,6 @@ class Graph {
     (void)Delete({}, ids);
   }
 
-  /**
-   * @brief Ids of all relations incident to a live node (incoming and
-   *        outgoing together; direction of a relation is recovered via
-   *        GetRelation(rid)).
-   * @param id id of a live node; std::invalid_argument otherwise.
-   * @return Const reference into the adjacency index. Two lifetime limits,
-   *         both contractual: the reference dies with *this, and it dies on
-   *         ANY mutating call (Add/Delete/Restore/MoveNode) — never hold
-   *         it across a mutation, obtain it again after one.
-   * @note Internal id order is unspecified and unstable across mutations
-   *       (implementation.md R3): rely on membership, not on positions.
-   *       Holding an invalidated reference is UB — tests cannot catch it,
-   *       the contract lives here and is enforced by review.
-   */
-  [[nodiscard]] const std::vector<RelationId>& GetIncidentRelations(NodeId id) const {
-    if (!HasNode(id)) {
-      throw std::invalid_argument("Graph::GetIncidentRelations non-existent Node");
-    }
-    static const std::vector<RelationId> kNoRelations;
-    const auto it = access_.find(id);
-    return it == access_.end() ? kNoRelations : it->second;
-  }
   // Undo surface (ADR-002, consequence 12). Ownership invariant: called
   // ONLY from the undo stack (App layer) — never directly from UI. The
   // preconditions below are debug-asserts, not exceptions: a violation is
@@ -260,8 +229,6 @@ class Graph {
   // their relations (foreign endpoints must be live).
   void RestoreNodes(std::vector<NodeId> ids);
   void RestoreRelations(std::vector<RelationId> ids);
-
-  [[nodiscard]] std::set<NodeId> GetNeighbors(NodeId id) const;
 
   // The single sanctioned iteration point over live nodes, in ascending id
   // order. Callback contract: do not mutate the graph during iteration — UB

@@ -70,30 +70,16 @@ class Rng {
 };
 
 // Инварианты по наблюдаемой части API (без доступа к приватным полям):
-// окрестности ⇔ инцидентность (инварианты 2–3), концы живого ребра живы
-// (инвариант 4), позиция читается для каждого живого узла (наблюдаемая
-// часть инварианта 8).
+// концы живого ребра живы (инвариант 4), позиция читается для каждого живого
+// узла (наблюдаемая часть инварианта 8).
 void CheckInvariants(const ravel::Graph& g) {
   g.ForEachLiveNode([&g](const ravel::Node& node) {
-    for (ravel::RelationId rid : g.GetIncidentRelations(node.id())) {
-      EXPECT_TRUE(g.HasRelation(rid));
-      const ravel::Relation& relation = g.GetRelation(rid);
-      EXPECT_TRUE(relation.from() == node.id() || relation.to() == node.id())
-          << "окрестность содержит неинцидентное или мёртвое ребро";
-    }
     EXPECT_NO_THROW((void)g.GetPosition(node.id()));
     return true;
   });
   g.ForEachLiveRelation([&g](const ravel::Relation& relation) {
     EXPECT_TRUE(g.HasNode(relation.from()));
     EXPECT_TRUE(g.HasNode(relation.to()));
-    const auto from_incident = g.GetIncidentRelations(relation.from());
-    const auto to_incident = g.GetIncidentRelations(relation.to());
-    EXPECT_NE(std::find(from_incident.begin(), from_incident.end(), relation.id()),
-              from_incident.end())
-        << "from не знает о живом ребре";
-    EXPECT_NE(std::find(to_incident.begin(), to_incident.end(), relation.id()), to_incident.end())
-        << "to не знает о живом ребре";
     return true;
   });
 }

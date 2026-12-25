@@ -10,14 +10,14 @@ class Graph {
   {static} +FromSnapshot(src) : Graph
   +ToSnapshot() : GraphSnapshot
   +AddNodeType / AddRelationType / ResolveNode / ResolveRelation
-  +AddNode / AddNodeWithRelations / AddRelation
+  +AddNode / AddRelation
   +ChangeNode / ChangeRelation
   +MoveNode
   +HasNode / GetNode / HasRelation / GetRelation
   +Delete(node_ids, rel_ids) : vector<RelationId>
   +DeleteNodes / DeleteRelations (делегаты Delete)
   +RestoreNodes / RestoreRelations
-  +GetPosition / GetIncidentRelations / GetNeighbors
+  +GetPosition
   +OntologyNode / OntologyRelation
   +ForEachLiveNode / ForEachLiveRelation
   +SessionEqual

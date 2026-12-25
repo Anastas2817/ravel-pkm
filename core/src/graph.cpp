@@ -124,69 +124,6 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
   return result;
 }
 
-NodeId Graph::AddNodeWithRelations(std::string title, const std::string& type,
-                                   const std::vector<std::pair<NodeId, std::string>>& froms,
-                                   const std::vector<std::pair<NodeId, std::string>>& tos,
-                                   std::string description, double size) {
-  // validate
-  if (!ontology_.HasNodeType(type)) {
-    throw std::invalid_argument("Graph::AddNodeWithRelations non-existent type");
-  }
-  if (!IsValidSize(size)) {
-    throw std::invalid_argument("Graph::AddNodeWithRelations non-positive size");
-  }
-  for (const std::pair<NodeId, std::string>& from : froms) {
-    if (!HasNode(from.first) || (!ontology_.HasRelationType(from.second))) {
-      throw std::invalid_argument("Graph::AddNodeWithRelations non-existent from");
-    }
-  }
-  for (const std::pair<NodeId, std::string>& to : tos) {
-    if (!HasNode(to.first) || (!ontology_.HasRelationType(to.second))) {
-      throw std::invalid_argument("Graph::AddNodeWithRelations non-existent to");
-    }
-  }
-  if (!IsValidCounter(next_id_node_ + 1, kMaxEntities)) {
-    throw std::invalid_argument("Graph::AddNodeWithRelations next_id_node > kMaxEntities");
-  }
-  if (!IsValidCounter(next_id_relation_ + froms.size() + tos.size(), kMaxEntities)) {
-    throw std::invalid_argument("Graph::AddNodeWithRelations next_id_relation > kMaxEntities");
-  }
-
-  // apply
-  const NodeId cur = AddNode(std::move(title), type, std::move(description), size);
-  for (const std::pair<NodeId, std::string>& from : froms) {
-    AddRelation(from.first, cur, from.second);
-  }
-  for (const std::pair<NodeId, std::string>& to : tos) {
-    AddRelation(cur, to.first, to.second);
-  }
-  return cur;
-}
-
-std::set<NodeId> Graph::GetNeighbors(NodeId id) const {
-  // validate
-  if (!HasNode(id)) {
-    throw std::invalid_argument("Graph::GetNeighbors non-existent Node");
-  }
-
-  // apply
-  if (!access_.contains(id)) {
-    return {};
-  }
-
-  std::set<NodeId> neighbors;
-  for (const RelationId rid : access_.at(id)) {
-    const Relation& r = relations_[rid];
-    if (r.from() != id) {
-      neighbors.insert(r.from());
-    }
-    if (r.to() != id) {
-      neighbors.insert(r.to());
-    }
-  }
-  return neighbors;
-}
-
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
   if (!HasNode(id) || !IsValidPosition(pos.x_, pos.y_)) {
     throw std::invalid_argument("Graph::MoveNode non-existent Node or move to nan/inf");

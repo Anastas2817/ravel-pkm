@@ -55,15 +55,11 @@ TEST(GraphSparseAccess, IsolatedNodeQueriesReturnEmpty) {
   const NodeId from = g.AddNode("A", "model");
   const NodeId to = g.AddNode("B", "model");
 
-  EXPECT_TRUE(g.GetIncidentRelations(from).empty());
-  EXPECT_TRUE(g.GetNeighbors(from).empty());
   EXPECT_TRUE(g.ResolveRelationIds(from, to, "is_a").empty());
 
   g.DeleteNodes({from});
   g.RestoreNodes({from});
   EXPECT_TRUE(g.HasNode(from));
-  EXPECT_TRUE(g.GetIncidentRelations(from).empty());
-  EXPECT_TRUE(g.GetNeighbors(from).empty());
 }
 
 TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
@@ -84,10 +80,7 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasRelation(id));
   EXPECT_FALSE(g.HasRelation(std::numeric_limits<RelationId>::max()));
-  EXPECT_EQ(std::vector<RelationId>{id},
-            g.GetIncidentRelations(from));  // инвариант 3: запись в access_
-  EXPECT_EQ(std::vector<RelationId>{id},
-            g.GetIncidentRelations(to));    // инвариант 3: запись в access_
+  EXPECT_EQ(g.ResolveRelationIds(from, to, "has_special_case"), std::vector<RelationId>{id});
   EXPECT_EQ(g.next_id_relation(), id + 1);  // инвариант 1: счётчик выдал id
 }
 
@@ -121,9 +114,7 @@ TEST(GraphDeleteNodes, DeleteAccess) {
   EXPECT_THROW((void)g.GetRelation(id1), std::invalid_argument);  // (void): [[nodiscard]] + -Werror
   EXPECT_THROW((void)g.GetRelation(id2), std::invalid_argument);  // (void): [[nodiscard]] + -Werror
   EXPECT_TRUE(g.HasNode(to1) && g.HasNode(to2));
-  EXPECT_EQ(std::set<NodeId>{}, g.GetNeighbors(to1));  // инвариант 3: запись в access_
-  EXPECT_EQ(std::set<NodeId>{}, g.GetNeighbors(to2));  // инвариант 3: запись в access_
-  EXPECT_EQ(g.next_id_node(), to2 + 1);                // инвариант 1: id не переиспользуются
+  EXPECT_EQ(g.next_id_node(), to2 + 1);  // инвариант 1: id не переиспользуются
 }
 
 TEST(GraphMoveNode, SetNewHandPosition) {
@@ -146,66 +137,6 @@ TEST(GraphMoveNode, SetNewHandPosition) {
   NodeId primitive = g.AddNode("Магнитное поле", "model");
   std::optional<ravel::Position> simple = g.MoveNode(primitive, {30.0, 20.0});
   EXPECT_EQ(simple, std::nullopt);
-}
-
-TEST(GraphGetNeighbors, ReturnsAdjacentNodes) {
-  Graph g;
-  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, true);
-  g.AddRelationType("has_part", "#000000", ravel::Arrow::solid, false, true);
-  NodeId to = g.AddNode("фигура", "model");
-  NodeId from1 = g.AddNode("круг", "model");
-  NodeId from2 = g.AddNode("квадрат", "model");
-  g.AddRelation(from1, to, "is_a");
-  g.AddRelation(from2, to, "is_a");
-  g.AddRelation(to, from1, "has_part");
-  EXPECT_EQ(g.GetNeighbors(to), std::set<NodeId>({from1, from2}));
-  EXPECT_EQ(g.GetNeighbors(from1), std::set<NodeId>({to}));
-  EXPECT_EQ(g.GetNeighbors(from2), std::set<NodeId>({to}));
-}
-
-TEST(GraphAddNodeWithRelations, CreatesAccessEntry) {
-  Graph g;
-  g.AddNodeType("model", "#000000", ravel::Shape::rect, "#000000");
-  g.AddRelationType("reduce_to", "#000000", ravel::Arrow::solid, false, true);
-  NodeId to1 = g.AddNode("Уравнения с разделяющимися переменными", "model");
-  NodeId from1 = g.AddNode("Уравнения, сводящиеся к однородным", "model");
-  NodeId from2 = g.AddNode("Уравнения Бернулли", "model");
-  NodeId test = g.AddNodeWithRelations("Однородные уравнения", "model",
-                                       {{from1, "reduce_to"}, {from2, "reduce_to"}},
-                                       {{to1, "reduce_to"}});  // 3 отношения
-  EXPECT_TRUE(g.HasNode(test));
-  EXPECT_EQ(g.GetNeighbors(test), std::set<NodeId>({to1, from1, from2}));
-  EXPECT_EQ(g.GetNeighbors(to1), std::set<NodeId>{test});
-  EXPECT_EQ(g.GetNeighbors(from1), std::set<NodeId>({test}));
-  EXPECT_EQ(g.GetNeighbors(from2), std::set<NodeId>({test}));
-  EXPECT_EQ(g.next_id_node(), test + 1);
-
-  const size_t kAddedRelations = 3;
-
-  EXPECT_EQ(g.next_id_relation(), kAddedRelations);
-
-  EXPECT_THROW(
-      g.AddNodeWithRelations("Однородные уравнения", "modl",
-                             {{from1, "reduce_to"}, {from2, "reduce_to"}}, {{to1, "reduce_to"}}),
-      std::invalid_argument);
-  EXPECT_EQ(g.next_id_node(), test + 1);
-  EXPECT_EQ(g.next_id_relation(), kAddedRelations);
-
-  EXPECT_THROW(
-      g.AddNodeWithRelations("Однородные уравнения", "model",
-                             {{from1, "reduc_to"}, {from2, "reduce_to"}}, {{to1, "reduce_to"}}),
-      std::invalid_argument);
-  EXPECT_THROW(
-      g.AddNodeWithRelations("Однородные уравнения", "model",
-                             {{from1, "reduce_to"}, {from2, "reduce_to"}}, {{to1, "reduc_to"}}),
-      std::invalid_argument);
-  EXPECT_THROW(g.AddNodeWithRelations("Однородные уравнения", "model",
-                                      {{from1, "reduce_to"}, {from2, "reduce_to"}},
-                                      {{to1, "reduce_to"}}, "", -100.0),
-               std::invalid_argument);
-  EXPECT_EQ(g.next_id_node(), test + 1);
-  EXPECT_EQ(g.next_id_relation(), kAddedRelations);
 }
 
 TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
@@ -275,14 +206,6 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   EXPECT_EQ(g.GetRelation(kAliveRelation).to(), kAliveNode2);
   EXPECT_EQ(g.GetRelation(kAliveRelation).description(), "");
   EXPECT_EQ(g.GetRelation(kAliveRelation).type(), "has_special_case");
-
-  EXPECT_EQ(g.GetIncidentRelations(kAliveNode1), std::vector<RelationId>({kAliveRelation}));
-  EXPECT_EQ(g.GetIncidentRelations(kAliveNode2), std::vector<RelationId>({kAliveRelation}));
-  EXPECT_EQ(g.GetIncidentRelations(kAliveNode3), std::vector<RelationId>());
-
-  EXPECT_EQ(g.GetNeighbors(kAliveNode1), std::set<NodeId>({kAliveNode2}));
-  EXPECT_EQ(g.GetNeighbors(kAliveNode2), std::set<NodeId>({kAliveNode1}));
-  EXPECT_EQ(g.GetNeighbors(kAliveNode3), std::set<NodeId>());
 }
 
 TEST(GraphFromSnapshot, EmptySnapshot) {
@@ -311,7 +234,6 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   ASSERT_TRUE(g.HasNode(0));
   EXPECT_EQ(g.GetNode(0).title(), "Нулевой");
   EXPECT_EQ(g.GetPosition(0), std::optional<ravel::Position>(pos));
-  EXPECT_TRUE(g.GetIncidentRelations(0).empty());
 
   const GraphSnapshot dest = g.ToSnapshot();
   EXPECT_EQ(dest.next_id_node, 1);
@@ -334,7 +256,6 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   ASSERT_TRUE(g.HasRelation(0));
   EXPECT_EQ(g.GetRelation(0).from(), 0);
   EXPECT_EQ(g.GetRelation(0).to(), 0);
-  EXPECT_EQ(g.GetIncidentRelations(0), std::vector<RelationId>{0});
 
   std::vector<RelationId> live_ids;
   g.ForEachLiveRelation([&live_ids](const Relation& relation) {
@@ -617,8 +538,9 @@ TEST(GraphForEachLive, TryIterate) {
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
-  [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
-      "Ряд", "model", {}, {{node1, "has_special_case"}, {node2, "has_special_case"}});
+  [[maybe_unused]] NodeId node3 = src.AddNode("Ряд", "model");
+  src.AddRelation(node3, node1, "has_special_case");
+  src.AddRelation(node3, node2, "has_special_case");
   [[maybe_unused]] RelationId relation3 = src.AddRelation(node2, node1, "boils_down_to");
   NodeId node4 = src.AddNode("Признак Дирихле", "model");
   NodeId deleted5 = src.AddNode("Признак Лейбница", "model");
@@ -685,8 +607,9 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
-  NodeId node3 = src.AddNodeWithRelations(
-      "Ряд", "model", {}, {{node1, "has_special_case"}, {node2, "has_special_case"}});
+  NodeId node3 = src.AddNode("Ряд", "model");
+  src.AddRelation(node3, node1, "has_special_case");
+  src.AddRelation(node3, node2, "has_special_case");
   RelationId relation3 = src.AddRelation(node2, node1, "boils_down_to");
   NodeId node4 = src.AddNode("Признак Дирихле", "model");
   NodeId deleted5 = src.AddNode("Признак Лейбница", "model");
@@ -753,8 +676,6 @@ TEST(GraphDeleteRelations, DuplicateRelationIdsInArgument) {
 
   EXPECT_FALSE(g.HasRelation(id1));
   EXPECT_FALSE(g.HasRelation(id2));
-  EXPECT_TRUE(g.GetIncidentRelations(from).empty());
-  EXPECT_TRUE(g.GetIncidentRelations(to).empty());
   EXPECT_TRUE(g.HasNode(from) && g.HasNode(to));  // узлы не пострадали
 
   NodeId big = g.AddNode("Ряд", "model");
@@ -779,7 +700,6 @@ TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
   EXPECT_FALSE(g.HasNode(from));
   EXPECT_TRUE(g.HasNode(to));
   EXPECT_FALSE(g.HasRelation(id));
-  EXPECT_TRUE(g.GetIncidentRelations(to).empty());
 
   g.DeleteNodes({big});
   EXPECT_THROW(g.DeleteNodes({big}), std::invalid_argument);
@@ -834,7 +754,8 @@ TEST(GraphDelete, ReturnedIdsDriveFullUndo) {
   EXPECT_TRUE(g.HasRelation(cascade));
   EXPECT_TRUE(g.HasRelation(standalone));
   EXPECT_TRUE(g.HasRelation(untouched));
-  EXPECT_EQ(g.GetNeighbors(b), (std::set<NodeId>{a, c}));  // cascade + untouched
+  EXPECT_EQ(g.ResolveRelationIds(a, b, "has_special_case"), std::vector<RelationId>{cascade});
+  EXPECT_EQ(g.ResolveRelationIds(b, c, "has_special_case"), std::vector<RelationId>{untouched});
 }
 
 TEST(GraphDelete, DelegatesMatchSingleEntryPoint) {
@@ -954,8 +875,9 @@ TEST(GraphRestoreNodes, ToResurrectNodes) {
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
-  [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
-      "Ряд", "model", {}, {{node1, "has_special_case"}, {node2, "has_special_case"}});
+  [[maybe_unused]] NodeId node3 = src.AddNode("Ряд", "model");
+  src.AddRelation(node3, node1, "has_special_case");
+  src.AddRelation(node3, node2, "has_special_case");
   [[maybe_unused]] RelationId relation3 = src.AddRelation(node2, node1, "boils_down_to");
   NodeId node4 = src.AddNode("Признак Дирихле", "model");
   NodeId deleted5 = src.AddNode("Признак Лейбница", "model");
@@ -985,8 +907,9 @@ TEST(GraphRestoreNodes, ToResurrectRelations) {
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
-  [[maybe_unused]] NodeId node3 = src.AddNodeWithRelations(
-      "Ряд", "model", {}, {{node1, "has_special_case"}, {node2, "has_special_case"}});
+  [[maybe_unused]] NodeId node3 = src.AddNode("Ряд", "model");
+  src.AddRelation(node3, node1, "has_special_case");
+  src.AddRelation(node3, node2, "has_special_case");
   [[maybe_unused]] RelationId relation3 = src.AddRelation(node2, node1, "boils_down_to");
   NodeId node4 = src.AddNode("Признак Дирихле", "model");
   NodeId node5 = src.AddNode("Признак Лейбница", "model");
@@ -1198,8 +1121,6 @@ TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
   const auto id = g.AddNode("n", "nt");
 
   EXPECT_THROW((void)g.GetNode(42), std::invalid_argument);
-  EXPECT_THROW((void)g.GetIncidentRelations(42), std::invalid_argument);
-  EXPECT_THROW((void)g.GetNeighbors(42), std::invalid_argument);
   EXPECT_THROW((void)g.ChangeRelation(42, "rt", "description"), std::invalid_argument);
   EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", 0), std::invalid_argument);
 }
@@ -1218,29 +1139,15 @@ TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
 }
 
 TEST(GraphValidation, NodeCounterLimitIsEnforced) {
-  {
-    auto g = GraphAtNodeLimit();
-    ASSERT_EQ(g.AddNode("last", "nt"), kMaxEntities - 1);
-    EXPECT_THROW(g.AddNode("overflow", "nt"), std::invalid_argument);
-  }
-  {
-    auto g = GraphAtNodeLimit();
-    ASSERT_EQ(g.AddNodeWithRelations("last", "nt", {}, {}), kMaxEntities - 1);
-    EXPECT_THROW(g.AddNodeWithRelations("overflow", "nt", {}, {}), std::invalid_argument);
-  }
+  auto g = GraphAtNodeLimit();
+  ASSERT_EQ(g.AddNode("last", "nt"), kMaxEntities - 1);
+  EXPECT_THROW(g.AddNode("overflow", "nt"), std::invalid_argument);
 }
 
 TEST(GraphValidation, RelationCounterLimitIsEnforced) {
-  {
-    auto g = GraphAtRelationLimit();
-    ASSERT_EQ(g.AddRelation(1, 1, "rt"), kMaxEntities - 1);
-    EXPECT_THROW(g.AddRelation(1, 1, "rt"), std::invalid_argument);
-  }
-  {
-    auto g = GraphAtRelationLimit();
-    ASSERT_EQ(g.AddNodeWithRelations("last", "nt", {{1, "rt"}}, {}), 2);
-    EXPECT_THROW(g.AddNodeWithRelations("overflow", "nt", {{1, "rt"}}, {}), std::invalid_argument);
-  }
+  auto g = GraphAtRelationLimit();
+  ASSERT_EQ(g.AddRelation(1, 1, "rt"), kMaxEntities - 1);
+  EXPECT_THROW(g.AddRelation(1, 1, "rt"), std::invalid_argument);
 }
 
 TEST(GraphFromSnapshot, RejectsInvalidRelationCounterAndEntityCounters) {
