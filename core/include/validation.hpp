@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace ravel {
@@ -78,6 +79,15 @@ struct GraphSnapshot {
   NodeId next_id_node = 0;
   RelationId next_id_relation = 0;
 };
+
+using LiveNodeIds = std::unordered_set<NodeId>;
+
+/// Validate snapshot invariants; throw std::runtime_error on the first violation.
+void ValidateSnapshotCounters(const GraphSnapshot& src, std::uint64_t max_entities);
+void ValidateSnapshotStructure(const GraphSnapshot& src);
+LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src);
+void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& alive_nodes);
+void ValidateSnapshotPositions(const GraphSnapshot& src);
 
 }  // namespace ravel
 

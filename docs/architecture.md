@@ -127,7 +127,7 @@ ravel-pkm/
 ├── core/            # чистый C++23: Graph, Ontology, DTO, валидация, алгоритмы
 │   ├── include/     # graph.hpp, ontology.hpp, types.hpp, validation.hpp,
 │                    # algorithms.hpp
-│   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp
+│   └── src/         # graph.cpp, ontology.cpp, validation.cpp, algorithms.cpp
 ├── app/             # команды (command.hpp, header-only), CommandChronicle, Controller
 │   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
 │   └── src/         # controller.cpp
