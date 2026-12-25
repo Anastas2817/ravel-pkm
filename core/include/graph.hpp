@@ -1,6 +1,7 @@
 #ifndef RAVEL_CORE_INCLUDE_GRAPH_HPP_
 #define RAVEL_CORE_INCLUDE_GRAPH_HPP_
 
+#include "ontology.hpp"
 #include "validation.hpp"
 
 #include <concepts>
@@ -19,38 +20,6 @@ namespace ravel {
 
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
-
-class NodeType {  // DTO
- public:
-  NodeType(std::string color, std::string shape, std::string frame_color)
-      : color_(IsValidHexColor(color)
-                   ? std::move(color)
-                   : throw std::invalid_argument("NodeType::NodeType non-valid color")),
-        shape_(IsValidShape(shape)
-                   ? std::move(shape)
-                   : throw std::invalid_argument("NodeType::NodeType non-valid shape")),
-        frame_color_(
-            IsValidHexColor(frame_color)
-                ? std::move(frame_color)
-                : throw std::invalid_argument("NodeType::NodeType non-valid frame_color")) {
-  }
-
-  [[nodiscard]] const std::string& color() const noexcept {
-    return color_;
-  }
-  [[nodiscard]] const std::string& shape() const noexcept {
-    return shape_;
-  }
-  [[nodiscard]] const std::string& frame_color() const noexcept {
-    return frame_color_;
-  }
-  bool operator==(const NodeType& other) const = default;
-
- private:
-  std::string color_ = "#000000";
-  std::string shape_ = "rect";
-  std::string frame_color_ = "#000000";
-};
 
 class Node {  // DTO
  public:
@@ -103,40 +72,6 @@ class Node {  // DTO
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
-
-class RelationType {  // DTO
- public:
-  RelationType(std::string color, std::string arrow, bool symmetric, bool transitive)
-      : color_(IsValidHexColor(color)
-                   ? std::move(color)
-                   : throw std::invalid_argument("RelationType::RelationType non-valid color")),
-        arrow_(IsValidArrow(arrow)
-                   ? std::move(arrow)
-                   : throw std::invalid_argument("RelationType::RelationType non-valid arrow")),
-        symmetric_(symmetric),
-        transitive_(transitive) {
-  }
-
-  [[nodiscard]] const std::string& color() const noexcept {
-    return color_;
-  }
-  [[nodiscard]] const std::string& arrow() const noexcept {
-    return arrow_;
-  }
-  [[nodiscard]] bool symmetric() const noexcept {
-    return symmetric_;
-  }
-  [[nodiscard]] bool transitive() const noexcept {
-    return transitive_;
-  }
-  bool operator==(const RelationType& other) const = default;
-
- private:
-  std::string color_ = "#000000";
-  std::string arrow_ = "solid";  // solid, dashed, dotted
-  bool symmetric_ = false;
-  bool transitive_ = false;
-};
 
 class Relation {  // DTO
  public:
@@ -204,40 +139,34 @@ class Graph {
   [[nodiscard]] NodeId next_id_relation() const noexcept {
     return next_id_relation_;
   }
+
   [[nodiscard]] const std::map<std::string, NodeType>& ontology_node()
       const noexcept {  /// @return Const
     /// reference to the type dictionary. Lifetime is bound to *this; do not store the reference
     /// beyond the Graph's lifetime.
-    return ontology_node_;
+    return ontology_.ontology_node();
   }
   [[nodiscard]] const std::map<std::string, RelationType>& ontology_relation()
       const noexcept {  /// @return
     /// Const reference to the type dictionary. Lifetime is bound to *this; do not store the
     /// reference beyond the Graph's lifetime.
-    return ontology_relation_;
+    return ontology_.ontology_relation();
   }
-
   void AddNodeType(std::string name, std::string color, std::string shape,
                    std::string frame_color) {
-    if (ontology_node_.contains(name)) {
-      throw std::invalid_argument("Graph::AddNodeType NodeType already exists");
-    }
-    ontology_node_.try_emplace(
-        std::move(name), NodeType(std::move(color), std::move(shape), std::move(frame_color)));
+    ontology_.AddNodeType(std::move(name), std::move(color), std::move(shape),
+                          std::move(frame_color));
   }
   void AddRelationType(std::string name, std::string color, std::string arrow, bool symmetric,
                        bool transitive) {
-    if (ontology_relation_.contains(name)) {
-      throw std::invalid_argument("Graph::AddRelationType RelationType already exists");
-    }
-    ontology_relation_.try_emplace(
-        std::move(name), RelationType(std::move(color), std::move(arrow), symmetric, transitive));
+    ontology_.AddRelationType(std::move(name), std::move(color), std::move(arrow), symmetric,
+                              transitive);
   }
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
-    return ontology_node_.at(name);
+    return ontology_.ResolveNode(name);
   }
   [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
-    return ontology_relation_.at(name);
+    return ontology_.ResolveRelation(name);
   }
 
   [[nodiscard]] const Node& GetNode(NodeId id) const {
@@ -371,11 +300,10 @@ class Graph {
   // through the public delegates would re-enter Delete and recurse.
   void EraseRelations(const std::set<RelationId>& unique_ids);
 
+  Ontology ontology_;
+
   std::vector<LifeState> node_states_;
   std::vector<LifeState> relation_states_;
-
-  std::map<std::string, NodeType> ontology_node_;
-  std::map<std::string, RelationType> ontology_relation_;
 
   // The type of every node and every relation is present in the ontology dictionaries.
   std::vector<Node> nodes_;

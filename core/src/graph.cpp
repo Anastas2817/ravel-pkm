@@ -7,7 +7,7 @@ namespace ravel {
 
 NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
   // validate
-  if (!ontology_node_.contains(type)) {
+  if (!ontology_.HasNodeType(type)) {
     throw std::invalid_argument("Graph::AddNode non-existent type");
   }
   if (!IsValidSize(size)) {
@@ -35,7 +35,7 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
   if (!HasNode(id)) {
     throw std::invalid_argument("Graph::ChangeNode non-existent Node");
   }
-  if (!ontology_node_.contains(type)) {
+  if (!ontology_.HasNodeType(type)) {
     throw std::invalid_argument("Graph::ChangeNode non-existent type");
   }
   if (!IsValidSize(size)) {
@@ -58,7 +58,7 @@ bool Graph::HasRelation(RelationId id) const noexcept {
 
 RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::string description) {
   // validate
-  if (!ontology_relation_.contains(type)) {
+  if (!ontology_.HasRelationType(type)) {
     throw std::invalid_argument("Graph::AddRelation non-existent type");
   }
   if (!HasNode(from)) {
@@ -88,7 +88,7 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   if (!HasRelation(id)) {
     throw std::invalid_argument("Graph::ChangeRelation non-existent Relation");
   }
-  if (!ontology_relation_.contains(type)) {
+  if (!ontology_.HasRelationType(type)) {
     throw std::invalid_argument("Graph::ChangeRelation non-existent type");
   }
 
@@ -107,7 +107,7 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
   if (!HasNode(from) || !HasNode(to)) {
     throw std::invalid_argument("Graph::ResolveRelationId non-existent from/to");
   }
-  if (!ontology_relation_.contains(type)) {
+  if (!ontology_.HasRelationType(type)) {
     throw std::invalid_argument("Graph::ResolveRelationId non-existent type");
   }
   // apply
@@ -129,19 +129,19 @@ NodeId Graph::AddNodeWithRelations(std::string title, const std::string& type,
                                    const std::vector<std::pair<NodeId, std::string>>& tos,
                                    std::string description, double size) {
   // validate
-  if (!ontology_node_.contains(type)) {
+  if (!ontology_.HasNodeType(type)) {
     throw std::invalid_argument("Graph::AddNodeWithRelations non-existent type");
   }
   if (!IsValidSize(size)) {
     throw std::invalid_argument("Graph::AddNodeWithRelations non-positive size");
   }
   for (const std::pair<NodeId, std::string>& from : froms) {
-    if (!HasNode(from.first) || (!ontology_relation_.contains(from.second))) {
+    if (!HasNode(from.first) || (!ontology_.HasRelationType(from.second))) {
       throw std::invalid_argument("Graph::AddNodeWithRelations non-existent from");
     }
   }
   for (const std::pair<NodeId, std::string>& to : tos) {
-    if (!HasNode(to.first) || (!ontology_relation_.contains(to.second))) {
+    if (!HasNode(to.first) || (!ontology_.HasRelationType(to.second))) {
       throw std::invalid_argument("Graph::AddNodeWithRelations non-existent to");
     }
   }
@@ -301,8 +301,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     // types only (no nodes/relations yet) — dropping it would turn a valid
     // saved session into a graph where AddNode rejects every known type.
     Graph g;
-    g.ontology_node_ = src.ontology_node;
-    g.ontology_relation_ = src.ontology_relation;
+    g.ontology_.FromSnapshot(src.ontology_node, src.ontology_relation);
     return g;
   }
   if (src.next_id_node == 0 &&
@@ -365,8 +364,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
   g.next_id_node_ = src.next_id_node;
   g.next_id_relation_ = src.next_id_relation;
 
-  g.ontology_node_ = src.ontology_node;
-  g.ontology_relation_ = src.ontology_relation;
+  g.ontology_.FromSnapshot(src.ontology_node, src.ontology_relation);
 
   // placeholder ADR-002 11
   g.nodes_ = std::vector<Node>(src.next_id_node, Node(0, "", "", ""));
@@ -397,8 +395,8 @@ GraphSnapshot Graph::ToSnapshot() const {
   GraphSnapshot dest;
   dest.next_id_node = next_id_node_;
   dest.next_id_relation = next_id_relation_;
-  dest.ontology_node = ontology_node_;
-  dest.ontology_relation = ontology_relation_;
+  dest.ontology_node = ontology_.ontology_node();
+  dest.ontology_relation = ontology_.ontology_relation();
 
   for (NodeId i = 0; i < next_id_node_; ++i) {
     if (node_states_[i] == LifeState::Alive) {
@@ -419,9 +417,8 @@ GraphSnapshot Graph::ToSnapshot() const {
 bool Graph::SessionEqual(const Graph& other) const {
   if (next_id_node_ != other.next_id_node_ || next_id_relation_ != other.next_id_relation_ ||
       nodes_ != other.nodes_ || relations_ != other.relations_ || positions_ != other.positions_ ||
-      ontology_node_ != other.ontology_node_ || ontology_relation_ != other.ontology_relation_ ||
-      access_.size() != other.access_.size() || node_states_ != other.node_states_ ||
-      relation_states_ != other.relation_states_) {
+      ontology_ != other.ontology_ || access_.size() != other.access_.size() ||
+      node_states_ != other.node_states_ || relation_states_ != other.relation_states_) {
     return false;
   }
 
