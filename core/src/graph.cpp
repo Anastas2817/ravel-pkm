@@ -103,14 +103,13 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
 
 std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
                                                   const std::string& type) const {
-  // validate
   if (!HasNode(from) || !HasNode(to)) {
     throw std::invalid_argument("Graph::ResolveRelationId non-existent from/to");
   }
   if (!ontology_.HasRelationType(type)) {
     throw std::invalid_argument("Graph::ResolveRelationId non-existent type");
   }
-  // apply
+
   std::vector<RelationId> result;
   const auto it = access_.find(from);
   if (it == access_.end()) {
@@ -154,8 +153,7 @@ std::vector<RelationId> Graph::Delete(const std::vector<NodeId>& node_ids,
   // apply
   for (const NodeId id : unique_n) {
     const std::vector<RelationId> incident(access_[id]);
-    unique_r.insert(incident.begin(),
-                    incident.end());  // by the invariant, only live relations are listed there
+    unique_r.insert(incident.begin(), incident.end());
     access_.erase(id);
     node_states_[id] = LifeState::Restorable;
   }
@@ -164,11 +162,7 @@ std::vector<RelationId> Graph::Delete(const std::vector<NodeId>& node_ids,
 }
 
 void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
-  // The liveness of every relation id and the uniqueness of the argument are
-  // validated by the caller (Delete). Endpoint liveness is NOT assumed: by
-  // the time Delete calls this, the deleted nodes are already gone from
-  // access_ — touching access_[dead] via operator[] would silently re-create
-  // an empty entry, and find() on it would return end(). Hence the guards.
+  // Deleted endpoints are already absent from access_; guards prevent recreating their entries.
   for (const RelationId id : unique_ids) {
     relation_states_[id] = LifeState::Restorable;
     const NodeId from = relations_[id].from;
@@ -183,8 +177,7 @@ void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
 }
 
 void Graph::RestoreNodes(std::vector<NodeId> ids) {
-  // validate (asserts vanish under NDEBUG — [[maybe_unused]] keeps
-  // -Werror quiet about the loop variable in Release)
+  // validate ([[maybe_unused]] keeps Release warning-free when asserts compile out)
   const std::set<NodeId> unique(ids.begin(), ids.end());
   for ([[maybe_unused]] const NodeId id : unique) {
     assert(id < next_id_node_);
@@ -198,8 +191,7 @@ void Graph::RestoreNodes(std::vector<NodeId> ids) {
 }
 
 void Graph::RestoreRelations(std::vector<RelationId> ids) {
-  // validate (asserts vanish under NDEBUG — [[maybe_unused]] keeps
-  // -Werror quiet about the loop variable in Release)
+  // validate ([[maybe_unused]] keeps Release warning-free when asserts compile out)
   const std::set<RelationId> unique(ids.begin(), ids.end());
   for ([[maybe_unused]] const RelationId id : unique) {
     assert(id < next_id_relation_);
@@ -218,10 +210,7 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
   }
 }
 
-// Cognitive complexity 42 > 25: intentional. This is a chain of fail-fast
-// snapshot-invariant checks; decomposition into validators is a separate
-// track (roadmap: accumulated validation errors, std::expected). Suppressed
-// here rather than disabling the check globally.
+// Linear fail-fast invariant checks; keep the snapshot contract in one place.
 Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     const GraphSnapshot& src) {
   // validate
@@ -234,9 +223,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
 
   if (src.next_id_node == 0 && src.nodes.empty() && src.next_id_relation == 0 &&
       src.relations.empty()) {
-    // Ontology must survive the empty-entities shortcut: a file can carry
-    // types only (no nodes/relations yet) — dropping it would turn a valid
-    // saved session into a graph where AddNode rejects every known type.
+    // A types-only snapshot must preserve its ontology.
     Graph g;
     g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
     return g;
@@ -303,7 +290,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
 
   g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
 
-  // placeholder ADR-002 11
+  // Historical id gaps stay non-restorable (ADR-002).
   g.nodes_ = std::vector<Node>(src.next_id_node, Node(0, "", "", ""));
   g.positions_ = std::vector<std::optional<Position>>(src.next_id_node, std::nullopt);
   g.node_states_ = std::vector<LifeState>(src.next_id_node, LifeState::Dead);
@@ -313,7 +300,7 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
     g.positions_[node.id] = src.positions[i];
     g.node_states_[node.id] = LifeState::Alive;
   }
-  // placeholder ADR-002 11
+  // Historical id gaps stay non-restorable (ADR-002).
   g.relations_ = std::vector<Relation>(src.next_id_relation, Relation(0, 0, 0, ""));
   g.relation_states_ = std::vector<LifeState>(src.next_id_relation, LifeState::Dead);
   for (const Relation& relation : src.relations) {
@@ -358,9 +345,7 @@ GraphSnapshot Graph::ToSnapshot() const {
   return dest;
 }
 
-// Exact == for Node::size and Position::x_/y_ is intentional: these stored
-// values are compared for session/storage identity, not computed geometry.
-// A mismatch must surface rather than be hidden by an epsilon.
+// Exact == on stored doubles is required for session/storage identity; no epsilon.
 bool Graph::SessionEqual(const Graph& other) const {
   if (next_id_node_ != other.next_id_node_ || next_id_relation_ != other.next_id_relation_ ||
       nodes_ != other.nodes_ || relations_ != other.relations_ || positions_ != other.positions_ ||

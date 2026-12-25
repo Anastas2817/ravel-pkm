@@ -21,7 +21,8 @@ namespace ravel {
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
 
-struct Node {  // DTO
+/// Plain node data; Graph enforces domain invariants.
+struct Node {
   bool operator==(const Node&) const = default;
 
   NodeId id = 0;
@@ -35,7 +36,8 @@ template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
 
-struct Relation {  // DTO
+/// Plain relation data; Graph enforces domain invariants.
+struct Relation {
   bool operator==(const Relation&) const = default;
 
   RelationId id = 0;
@@ -50,15 +52,21 @@ concept LiveRelationCallback =
     std::invocable<Fn&, const Relation&> &&
     std::convertible_to<std::invoke_result_t<Fn&, const Relation&>, bool>;
 
-struct Position {  // DTO
+/// Scene coordinates; Graph rejects non-finite values.
+struct Position {
   double x_;
   double y_;
 
   bool operator==(const Position&) const = default;
 };
 
-enum class LifeState : std::uint8_t { Dead, Restorable, Alive };
+enum class LifeState : std::uint8_t {
+  Dead,        ///< Historical snapshot gap; cannot be restored.
+  Restorable,  ///< Soft-deleted in this session.
+  Alive        ///< Present in the graph.
+};
 
+/// Owns the knowledge map and enforces its cross-entity invariants.
 class Graph {
  public:
   [[nodiscard]] NodeId next_id_node() const noexcept {
@@ -68,78 +76,84 @@ class Graph {
     return next_id_relation_;
   }
 
-  /// @return Const reference to the type dictionary. Lifetime is bound to *this (ontology_);
-  /// do not store the reference beyond the Graph's lifetime.
+  /// @return Node type dictionary; its reference lifetime is bound to this Graph.
   [[nodiscard]] const NodeTypes& ontology_node() const noexcept {
     return ontology_.ontology_node();
   }
-  /// @return Const reference to the type dictionary. Lifetime is bound to *this (ontology_);
-  /// do not store the reference beyond the Graph's lifetime.
+  /// @return Relation type dictionary; its reference lifetime is bound to this Graph.
   [[nodiscard]] const RelationTypes& ontology_relation() const noexcept {
     return ontology_.ontology_relation();
   }
-  /// @throws std::invalid_argument if a node type with this name already exists or its definition
-  /// is invalid.
+  /// @throws std::invalid_argument if the name exists or a color is invalid.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
     ontology_.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
   }
-  /// @throws std::invalid_argument if a relation type with this name already exists or its
-  /// definition is invalid.
+  /// @throws std::invalid_argument if the name exists or the color is invalid.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive) {
     ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);
   }
-  /// @throws std::out_of_range if no node type with this name exists.
+  /// @throws std::out_of_range if the node type is unknown.
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
     return ontology_.ResolveNode(name);
   }
-  /// @throws std::out_of_range if no relation type with this name exists.
+  /// @throws std::out_of_range if the relation type is unknown.
   [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
     return ontology_.ResolveRelation(name);
   }
 
+  /// @throws std::invalid_argument if the node is not alive.
   [[nodiscard]] const Node& GetNode(NodeId id) const {
     if (!HasNode(id)) {
       throw std::invalid_argument("Graph::GetNode non-existent Node");
     }
     return nodes_[id];
   }
+  /// @throws std::invalid_argument if the node is not alive.
   [[nodiscard]] std::optional<Position> GetPosition(NodeId id) const {
     if (!HasNode(id)) {
       throw std::invalid_argument("Graph::GetPosition non-existent Node");
     }
     return positions_[id];
   }
+  /// @return Id of the new node.
+  /// @throws std::invalid_argument if the type is unknown, size is invalid, or the id limit is
+  /// reached.
   NodeId AddNode(std::string title, std::string type, std::string description = "",
                  double size = 1);
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
-  /// @return the node as it was before the change (undo surface).
+  /// @return Node before the change, for undo.
+  /// @throws std::invalid_argument if the node is dead, type is unknown, or size is invalid.
   Node ChangeNode(NodeId id, const std::string& title, const std::string& type,
                   const std::string& description, double size);
+  /// @return Id of the new relation.
+  /// @throws std::invalid_argument if an endpoint is dead, type is unknown, or the id limit is
+  /// reached.
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "");
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
+  /// @throws std::invalid_argument if the relation is not alive.
   [[nodiscard]] const Relation& GetRelation(RelationId id) const {
     if (!HasRelation(id)) {
       throw std::invalid_argument("Graph::GetRelation non-existent Relation");
     }
     return relations_[id];
   }
-  /// @return the node as it was before the change (undo surface).
+  /// @return Relation before the change, for undo.
+  /// @throws std::invalid_argument if the relation is dead or the type is unknown.
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
+  /// @return Ids of live relations matching from, to, and type.
+  /// @throws std::invalid_argument if an endpoint is dead or the type is unknown.
   std::vector<RelationId> ResolveRelationIds(NodeId from, NodeId to, const std::string& type) const;
-  /// @return previous position, or std::nullopt if the node had none.
+  /// @return Previous position, or std::nullopt if none was set.
+  /// @throws std::invalid_argument if the node is dead or the position is non-finite.
   std::optional<Position> MoveNode(NodeId id, Position pos);
-  // implementation.md ("Deletion contract" section) - idempotence for delete*
-  //
-  // Single deletion entry point: the whole selection (nodes + relations) is
-  // one gesture, one undo step. Relations incident to a deleted node are
-  // absorbed by the cascade even when listed explicitly. Returns the union
-  // of deleted relation ids (explicit + cascaded) — the undo surface.
+
+  /// Deletes a selection as one undo step, including relations incident to deleted nodes.
+  /// Duplicate ids are accepted; ids already dead are rejected.
+  /// @return All deleted relation ids, both explicit and cascaded.
+  /// @throws std::invalid_argument if any requested entity is already dead.
   std::vector<RelationId> Delete(const std::vector<NodeId>& node_ids,
                                  const std::vector<RelationId>& rel_ids);
-  // Named delegates to Delete, not copies (implementation.md, rule 28 applied
-  // in reverse: one implementation, several intent-reading names). Keep them
-  // one line each — synchronization by construction.
   std::vector<RelationId> DeleteNodes(const std::vector<NodeId>& ids) {
     return Delete(ids, {});
   }
@@ -147,23 +161,15 @@ class Graph {
     (void)Delete({}, ids);
   }
 
-  // Undo surface (ADR-002, consequence 12). Ownership invariant: called
-  // ONLY from the undo stack (App layer) — never directly from UI. The
-  // preconditions below are debug-asserts, not exceptions: a violation is
-  // an undo-logic bug, not bad data. In Release (NDEBUG) a violated
-  // precondition degrades to silent inconsistency — accepted deliberately
-  // for the undo path, which is why the ownership invariant is written
-  // here rather than left as a convention. Order: restore nodes BEFORE
-  // their relations (foreign endpoints must be live).
+  /// Restores soft-deleted nodes during undo; call before RestoreRelations.
+  /// @pre Every id is Restorable. Violations are debug assertions.
   void RestoreNodes(std::vector<NodeId> ids);
+  /// Restores soft-deleted relations during undo.
+  /// @pre Every id is Restorable and both endpoints are alive. Violations are debug assertions.
   void RestoreRelations(std::vector<RelationId> ids);
 
-  // The single sanctioned iteration point over live nodes, in ascending id
-  // order. Callback contract: do not mutate the graph during iteration — UB
-  // (ADR-002, "Decision"); mutations go through collect-then-apply. Returning
-  // false stops the iteration early (early exit for algorithms). Fn&& is
-  // never std::forward'ed on purpose: fn is invoked repeatedly inside the
-  // loop — forwarding would move from it on the first call.
+  /// Visits live nodes in ascending id order; returning false stops iteration.
+  /// @pre The callback does not mutate this Graph.
   template <LiveNodeCallback Fn>
   void ForEachLiveNode(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
     for (NodeId i = 0; i < next_id_node_; ++i) {
@@ -172,10 +178,8 @@ class Graph {
       }
     }
   }
-  // Same for relations: dense vector with a liveness filter — each live
-  // relation exactly once, in id order. Iterating access_ is not an option:
-  // a relation is listed in the neighborhoods of both endpoints and would be
-  // visited twice. Same no-forward contract as ForEachLiveNode.
+  /// Visits each live relation once in ascending id order; returning false stops iteration.
+  /// @pre The callback does not mutate this Graph.
   template <LiveRelationCallback Fn>
   void ForEachLiveRelation(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
     for (RelationId i = 0; i < next_id_relation_; ++i) {
@@ -185,15 +189,15 @@ class Graph {
     }
   }
 
+  /// @throws std::runtime_error if the snapshot violates graph or ontology invariants.
   static Graph FromSnapshot(const GraphSnapshot& src);
   GraphSnapshot ToSnapshot() const;
 
+  /// Compares complete session state, ignoring incidence-list order.
   [[nodiscard]] bool SessionEqual(const Graph& other) const;
 
  private:
-  // Raw apply of relation deletion: no validation (caller validated), ids must
-  // be unique. Private because the only legitimate caller is Delete — going
-  // through the public delegates would re-enter Delete and recurse.
+  /// Applies relation deletion after validation by Delete.
   void EraseRelations(const std::set<RelationId>& unique_ids);
 
   Ontology ontology_;
@@ -201,22 +205,18 @@ class Graph {
   std::vector<LifeState> node_states_;
   std::vector<LifeState> relation_states_;
 
-  // The type of every node and every relation is present in the ontology dictionaries.
+  /// Live entity types exist in the ontology; live relation endpoints are live nodes.
   std::vector<Node> nodes_;
-  std::vector<Relation> relations_;  // Relations reference only existing nodes: from and to of
-                                     // every live relation are live nodes.
+  std::vector<Relation> relations_;
 
-  // Sparse index of live incident relations. For any live relation r and node x, r is listed in
-  // `access_[x]` if and only if x is from or to of r, exactly once per endpoint (a self-loop is
-  // listed once). A live node without incident relations has no entry; node_states_ alone defines
-  // node liveness.
-  std::map<NodeId, std::vector<RelationId>>
-      access_;  // deterministic is necessary for serialization
+  /// Ordered sparse index of live incident relations for deterministic traversal.
+  /// Each endpoint lists an id once; self-loops appear once. Isolated nodes may have no entry;
+  /// node_states_ alone defines node liveness.
+  std::map<NodeId, std::vector<RelationId>> access_;
 
   std::vector<std::optional<Position>> positions_;
 
-  // Ids are never reused; `next_id_node_` / `next_id_relation_` are strictly greater than all
-  // existing ids of their kind.
+  /// Next unused ids; ids are never reused.
   NodeId next_id_node_ = 0;
   RelationId next_id_relation_ = 0;
 
