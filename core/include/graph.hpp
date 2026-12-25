@@ -157,10 +157,9 @@ class Graph {
   }
   /// @throws std::invalid_argument if a relation type with this name already exists or its
   /// definition is invalid.
-  void AddRelationType(std::string name, std::string color, std::string arrow, bool symmetric,
+  void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive) {
-    ontology_.AddRelationType(std::move(name), std::move(color), std::move(arrow), symmetric,
-                              transitive);
+    ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);
   }
   /// @throws std::out_of_range if no node type with this name exists.
   [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {

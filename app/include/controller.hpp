@@ -4,6 +4,7 @@
 #include "algorithms.hpp"
 #include "command.hpp"
 #include "storage.hpp"
+#include "types.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -44,7 +45,7 @@ struct RelationView {
 
   std::string type;
   std::string color;
-  std::string arrow;
+  Arrow arrow;
   bool symmetric;
 };
 

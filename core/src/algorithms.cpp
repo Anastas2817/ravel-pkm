@@ -142,7 +142,7 @@ void ExploreFrom(const Graph& g, const std::string& key,
 std::vector<std::vector<RelationId>> FindCycleHints(const Graph& g) {
   std::vector<std::vector<RelationId>> result;
   for (const std::string& key : g.ontology_relation() | std::views::keys) {
-    if (g.ResolveRelation(key).symmetric()) {
+    if (g.ResolveRelation(key).symmetric) {
       continue;  // a cycle among symmetric relations is not an anomaly
     }
     const std::vector<std::vector<NodeId>> adj = BuildAdjacency(g, key);

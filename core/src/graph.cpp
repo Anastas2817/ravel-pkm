@@ -399,7 +399,11 @@ GraphSnapshot Graph::ToSnapshot() const {
     dest.ontology_node.try_emplace(
         name, NodeTypeSnapshot{type.color, ShapeToString(type.shape), type.frame_color});
   }
-  dest.ontology_relation = ontology_.ontology_relation();
+  for (const auto& [name, type] : ontology_.ontology_relation()) {
+    dest.ontology_relation.try_emplace(
+        name, RelationTypeSnapshot{type.color, ArrowToString(type.arrow), type.symmetric,
+                                   type.transitive});
+  }
 
   for (NodeId i = 0; i < next_id_node_; ++i) {
     if (node_states_[i] == LifeState::Alive) {

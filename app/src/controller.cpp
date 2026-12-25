@@ -171,8 +171,8 @@ std::vector<RelationView> Controller::Relations() const {
   std::vector<RelationView> result;
   s_.g.ForEachLiveRelation([this, &result](const Relation& rel) {
     const ravel::RelationType& t = s_.g.ResolveRelation(rel.type());
-    result.emplace_back(rel.id(), rel.from(), rel.to(), rel.description(), rel.type(), t.color(),
-                        t.arrow(), t.symmetric());
+    result.emplace_back(rel.id(), rel.from(), rel.to(), rel.description(), rel.type(), t.color,
+                        t.arrow, t.symmetric);
     return true;
   });
   return result;

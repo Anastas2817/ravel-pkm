@@ -204,7 +204,7 @@ void MainWindow::ResyncScene() {
     RelationItem* rel = old_rels.take(view.id);
     if (rel == nullptr) {
       rel = new RelationItem(view.id, view.from, view.to, QString::fromStdString(view.color),
-                             view.arrow, view.symmetric);
+                             ArrowToString(view.arrow), view.symmetric);
       scene_->addItem(rel);
     }
     relation_items_.insert(view.id, rel);
@@ -215,7 +215,8 @@ void MainWindow::ResyncScene() {
     }
     const QString rel_type = QString::fromStdString(view.type);
     if (rel->GetType() != rel_type) {
-      rel->Change(rel_type, QString::fromStdString(view.color), view.arrow, view.symmetric);
+      rel->Change(rel_type, QString::fromStdString(view.color), ArrowToString(view.arrow),
+                  view.symmetric);
     }
   }
   for (RelationItem* rel : old_rels) {

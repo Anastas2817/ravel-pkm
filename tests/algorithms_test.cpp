@@ -20,7 +20,7 @@ namespace {
 Graph MakeAcyclic() {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("Ряд", "model");
   const NodeId b = g.AddNode("Числовая последовательность", "model");
   const NodeId c = g.AddNode("Множество", "model");
@@ -38,7 +38,7 @@ TEST(FindCycleHints, AcyclicGraphReturnsEmpty) {
 TEST(FindCycleHints, TriangleYieldsSingleHintInTraversalOrder) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
@@ -56,7 +56,7 @@ TEST(FindCycleHints, TriangleYieldsSingleHintInTraversalOrder) {
 TEST(FindCycleHints, TwoIndependentCyclesAreSeparateHints) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
@@ -84,7 +84,7 @@ TEST(FindCycleHints, TwoIndependentCyclesAreSeparateHints) {
 TEST(FindCycleHints, ParallelEdgesProduceSeparateHints) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
@@ -109,8 +109,8 @@ TEST(FindCycleHints, ParallelEdgesProduceSeparateHints) {
 TEST(FindCycleHints, CyclesAreDetectedPerRelationType) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
-  g.AddRelationType("part_of", "#c94f4f", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
+  g.AddRelationType("part_of", "#c94f4f", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
@@ -128,7 +128,7 @@ TEST(FindCycleHints, CyclesAreDetectedPerRelationType) {
 TEST(FindCycleHints, SelfLoopIsSingleEdgeHint) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const RelationId aa = g.AddRelation(a, a, "is_a");
 
@@ -141,7 +141,7 @@ TEST(FindCycleHints, SelfLoopIsSingleEdgeHint) {
 TEST(FindCycleHints, SymmetricTypesAreExcluded) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("isomorphic_to", "#c94f4f", "solid", true, false);
+  g.AddRelationType("isomorphic_to", "#c94f4f", ravel::Arrow::solid, true, false);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
@@ -156,7 +156,7 @@ TEST(FindCycleHints, SymmetricTypesAreExcluded) {
 TEST(GraphResolveRelationIds, LookupValidationAndEmptyMatch) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const RelationId ab = g.AddRelation(a, b, "is_a");
@@ -180,7 +180,7 @@ constexpr std::size_t kShadowStart = 6;
 std::pair<Graph, NodeId> MakeStar(std::size_t spokes) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId center = g.AddNode("center", "model");
   for (std::size_t i = 0; i < spokes; ++i) {
     const NodeId leaf = g.AddNode("leaf", "model");
@@ -239,7 +239,7 @@ TEST(FindHubHints, SelfLoopCountsOncePerAdr004) {
 TEST(FindHubHints, DeletedRelationsDropTheHint) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId center = g.AddNode("center", "model");
   std::vector<RelationId> rels;
   for (std::size_t i = 0; i < kShadowStart; ++i) {
@@ -257,7 +257,7 @@ TEST(FindHubHints, DegreeSaturatesAtUint8Max) {
   // насыщается, «больше 255» для градации тени неразличимо (UI клампит).
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
-  g.AddRelationType("is_a", "#3ba895", "solid", false, true);
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId center = g.AddNode("center", "model");
   for (int i = 0; i < 260; ++i) {
     const NodeId leaf = g.AddNode("leaf", "model");

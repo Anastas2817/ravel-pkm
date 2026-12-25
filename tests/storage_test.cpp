@@ -18,12 +18,13 @@ using ravel::NodeId;
 using ravel::NodeType;
 using ravel::Relation;
 using ravel::RelationId;
-using ravel::RelationType;
+using ravel::RelationTypeSnapshot;
 
 TEST(StorageLoadSave, RoundTrip) {
   GraphSnapshot src;
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
-  src.ontology_relation.emplace("reduce_to", RelationType("#003d00", "dashed", false, true));
+  src.ontology_relation.emplace("reduce_to",
+                                RelationTypeSnapshot("#003d00", "dashed", false, true));
 
   src.nodes.push_back(
       Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
@@ -69,7 +70,8 @@ TEST(StorageLoadSave, ValidEmpty) {
 TEST(StorageLoadSave, SurvivalOfLoners) {
   GraphSnapshot src;
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
-  src.ontology_relation.emplace("reduce_to", RelationType("#003d00", "dashed", false, true));
+  src.ontology_relation.emplace("reduce_to",
+                                RelationTypeSnapshot("#003d00", "dashed", false, true));
   src.nodes.push_back(
       Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
   src.positions.push_back(ravel::Position{2.0, 1.0});
@@ -560,6 +562,27 @@ TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
 
   const GraphSnapshot snapshot = JsonStorage::Load(ss).snapshot;
   EXPECT_EQ(snapshot.ontology_node.at("nt").shape, "unknown");
+  EXPECT_THROW(Graph::FromSnapshot(snapshot), std::runtime_error);
+}
+
+TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
+  std::stringstream ss{R"({
+          "format_version": 3,
+          "next_id_node": 0,
+          "next_id_relation": 0,
+          "node_types": [],
+          "relation_types": [
+            {"name": "rt", "color": "#112233", "arrow": "unknown",
+            "symmetric": false, "transitive": true}
+          ],
+          "nodes": [],
+          "relations": [],
+          "positions": [],
+          "allowed_cycles": []
+      })"};
+
+  const GraphSnapshot snapshot = JsonStorage::Load(ss).snapshot;
+  EXPECT_EQ(snapshot.ontology_relation.at("rt").arrow, "unknown");
   EXPECT_THROW(Graph::FromSnapshot(snapshot), std::runtime_error);
 }
 
@@ -1252,7 +1275,7 @@ namespace {
 GraphSnapshot StorageSnapshotWithTypes() {
   GraphSnapshot src;
   src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot("#112233", "rect", "#445566"));
-  src.ontology_relation.emplace("rt", RelationType("#112233", "solid", false, true));
+  src.ontology_relation.emplace("rt", RelationTypeSnapshot("#112233", "solid", false, true));
   return src;
 }
 

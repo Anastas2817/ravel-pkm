@@ -47,7 +47,7 @@ class ControllerIoTest : public ::testing::Test {
 void WriteGraphWithOntology(const fs::path& p) {
   ravel::Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
-  g.AddRelationType("rt", "#112233", "solid", false, true);
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
   std::ofstream out(p, std::ios::binary);
   ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
 }
@@ -598,8 +598,8 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
   {
     ravel::Graph g;
     g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
-    g.AddRelationType("rt", "#112233", "solid", false, true);
-    g.AddRelationType("rt2", "#AABBCC", "dashed", true, false);
+    g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+    g.AddRelationType("rt2", "#AABBCC", ravel::Arrow::dashed, true, false);
     std::ofstream out(good_path_, std::ios::binary);
     ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
@@ -616,7 +616,7 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
   EXPECT_EQ(rel.type, "rt2");
   EXPECT_EQ(rel.description, "why");
   EXPECT_EQ(rel.color, "#AABBCC");
-  EXPECT_EQ(rel.arrow, "dashed");
+  EXPECT_EQ(rel.arrow, ravel::Arrow::dashed);
   EXPECT_TRUE(rel.symmetric);
   // Endpoints are immutable — ChangeRelation must not touch them.
   EXPECT_EQ(rel.from, 0);

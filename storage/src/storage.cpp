@@ -62,10 +62,10 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   for (const auto& [name, relation_type] : g.ontology_relation) {
     json type;
     type["name"] = name;
-    type["color"] = relation_type.color();
-    type["arrow"] = relation_type.arrow();
-    type["symmetric"] = relation_type.symmetric();
-    type["transitive"] = relation_type.transitive();
+    type["color"] = relation_type.color;
+    type["arrow"] = relation_type.arrow;
+    type["symmetric"] = relation_type.symmetric;
+    type["transitive"] = relation_type.transitive;
     j["relation_types"].push_back(type);
   }
 
@@ -158,8 +158,9 @@ FileDoc JsonStorage::Load(std::istream& in) {
         throw std::runtime_error("JsonStorage::Load: repeated RelationTypes");
       }
       g.ontology_relation.emplace(
-          name, RelationType(el.at("color").get<std::string>(), el.at("arrow").get<std::string>(),
-                             el.at("symmetric").get<bool>(), el.at("transitive").get<bool>()));
+          name,
+          RelationTypeSnapshot(el.at("color").get<std::string>(), el.at("arrow").get<std::string>(),
+                               el.at("symmetric").get<bool>(), el.at("transitive").get<bool>()));
     }
     for (const json& el : j.at("nodes")) {
       g.nodes.push_back(Node(el.at("id").get<NodeId>(), el.at("title").get<std::string>(),

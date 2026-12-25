@@ -23,10 +23,6 @@ using RelationId = std::uint64_t;
          std::all_of(color.begin() + 1, color.end(), IsHexDigit);
 }
 
-[[nodiscard]] constexpr bool IsValidArrow(std::string_view arrow) {
-  return (arrow == "solid" || arrow == "dashed" || arrow == "dotted");
-}
-
 [[nodiscard]] inline bool IsValidSize(double size) {
   return size > 0 && std::isfinite(size);
 }
@@ -41,7 +37,6 @@ using RelationId = std::uint64_t;
 
 class Node;
 class Relation;
-class RelationType;
 struct Position;
 
 struct NodeTypeSnapshot {
@@ -54,9 +49,20 @@ struct NodeTypeSnapshot {
 
 using NodeTypeSnapshots = std::map<std::string, NodeTypeSnapshot>;
 
+struct RelationTypeSnapshot {
+  bool operator==(const RelationTypeSnapshot&) const = default;
+
+  std::string color = "#000000";
+  std::string arrow = "solid";
+  bool symmetric = false;
+  bool transitive = false;
+};
+
+using RelationTypeSnapshots = std::map<std::string, RelationTypeSnapshot>;
+
 struct GraphSnapshot {
   NodeTypeSnapshots ontology_node;
-  std::map<std::string, RelationType> ontology_relation;
+  RelationTypeSnapshots ontology_relation;
 
   std::vector<Node> nodes;
   std::vector<Relation> relations;
