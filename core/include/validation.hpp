@@ -35,8 +35,8 @@ using RelationId = std::uint64_t;
   return id <= mx;
 }
 
-class Node;
-class Relation;
+struct Node;
+struct Relation;
 struct Position;
 
 struct NodeTypeSnapshot {

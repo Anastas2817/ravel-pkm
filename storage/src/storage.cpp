@@ -72,14 +72,14 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   j["nodes"] = json::array();
   for (const auto& node : g.nodes) {
     json obj;
-    obj["id"] = node.id();
-    obj["title"] = node.title();
-    obj["type"] = node.type();
-    if (!node.description().empty()) {
-      obj["description"] = node.description();
+    obj["id"] = node.id;
+    obj["title"] = node.title;
+    obj["type"] = node.type;
+    if (!node.description.empty()) {
+      obj["description"] = node.description;
     }
-    if (node.size() != 1) {
-      obj["size"] = node.size();
+    if (node.size != 1) {
+      obj["size"] = node.size;
     }
     j["nodes"].push_back(obj);
   }
@@ -87,12 +87,12 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   j["relations"] = json::array();
   for (const auto& relation : g.relations) {
     json obj;
-    obj["id"] = relation.id();
-    obj["from"] = relation.from();
-    obj["to"] = relation.to();
-    obj["type"] = relation.type();
-    if (!relation.description().empty()) {
-      obj["description"] = relation.description();
+    obj["id"] = relation.id;
+    obj["from"] = relation.from;
+    obj["to"] = relation.to;
+    obj["type"] = relation.type;
+    if (!relation.description.empty()) {
+      obj["description"] = relation.description;
     }
     j["relations"].push_back(obj);
   }

@@ -31,7 +31,7 @@ TEST(AddNodeCmd, DoUndoRedo) {
   // must not be mistaken for the command's "not executed yet" sentinel.
   ASSERT_TRUE(chronicle.Redo(g).has_value());
   ASSERT_TRUE(g.HasNode(0));
-  EXPECT_EQ(g.GetNode(0).title(), "Title");
+  EXPECT_EQ(g.GetNode(0).title, "Title");
 }
 
 TEST(AddRelationCmd, DoUndoRedo) {
@@ -50,8 +50,8 @@ TEST(AddRelationCmd, DoUndoRedo) {
   // RelationId 0 is a real id, not the command's "not executed yet" sentinel.
   ASSERT_TRUE(chronicle.Redo(g).has_value());
   ASSERT_TRUE(g.HasRelation(0));
-  EXPECT_EQ(g.GetRelation(0).from(), from);
-  EXPECT_EQ(g.GetRelation(0).to(), to);
+  EXPECT_EQ(g.GetRelation(0).from, from);
+  EXPECT_EQ(g.GetRelation(0).to, to);
 }
 
 TEST(DeleteCmd, NodesOnlyCascadeUndoRedo) {

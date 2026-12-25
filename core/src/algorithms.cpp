@@ -31,10 +31,10 @@ std::vector<std::vector<NodeId>> BuildAdjacency(const Graph& g, const std::strin
   std::vector<std::vector<NodeId>> adj(g.next_id_node());
   NodeId max = 0;
   g.ForEachLiveRelation([&key, &adj, &max](const Relation& rel) {
-    if (rel.type() == key) {
-      adj[rel.from()].push_back(rel.to());
-      max = std::max(max, rel.from());
-      max = std::max(max, rel.to());
+    if (rel.type == key) {
+      adj[rel.from].push_back(rel.to);
+      max = std::max(max, rel.from);
+      max = std::max(max, rel.to);
     }
     return true;
   });
@@ -164,11 +164,11 @@ std::vector<std::uint8_t> FindHubHints(const Graph& g) {
   const NodeId sz = g.next_id_node();
   std::vector<std::uint8_t> result(sz, 0);
   g.ForEachLiveRelation([&result](const Relation& r) {
-    if (result[r.from()] != std::numeric_limits<std::uint8_t>::max()) {
-      ++result[r.from()];
+    if (result[r.from] != std::numeric_limits<std::uint8_t>::max()) {
+      ++result[r.from];
     }
-    if (r.to() != r.from() && result[r.to()] != std::numeric_limits<std::uint8_t>::max()) {
-      ++result[r.to()];
+    if (r.to != r.from && result[r.to] != std::numeric_limits<std::uint8_t>::max()) {
+      ++result[r.to];
     }
     return true;
   });

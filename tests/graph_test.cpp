@@ -26,7 +26,7 @@ TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
                std::invalid_argument);  // инвариант 5: тип есть в словаре
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasNode(id));
-  EXPECT_EQ(g.GetNode(id).type(), "model");
+  EXPECT_EQ(g.GetNode(id).type, "model");
   EXPECT_EQ(g.next_id_node(), id + 1);  // инвариант 1: счётчик выдал id
 
   EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), std::invalid_argument);
@@ -42,7 +42,7 @@ TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
   const ravel::Position pos{10.0, 20.0};
   g.MoveNode(id, pos);
 
-  EXPECT_EQ(g.GetNode(0).title(), "Первый");
+  EXPECT_EQ(g.GetNode(0).title, "Первый");
   EXPECT_EQ(g.GetPosition(0), std::optional<ravel::Position>(pos));
   EXPECT_FALSE(g.HasNode(1));
   EXPECT_FALSE(g.HasNode(std::numeric_limits<NodeId>::max()));
@@ -182,18 +182,18 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
       EXPECT_FALSE(g.HasNode(id));
     }
   }
-  EXPECT_EQ(g.GetNode(kAliveNode1).id(), kAliveNode1);
-  EXPECT_EQ(g.GetNode(kAliveNode1).title(), "Ряд Дирихле");
-  EXPECT_EQ(g.GetNode(kAliveNode1).type(), "model");
-  EXPECT_EQ(g.GetNode(kAliveNode2).id(), kAliveNode2);
-  EXPECT_EQ(g.GetNode(kAliveNode2).title(), "Гармонический ряд");
-  EXPECT_EQ(g.GetNode(kAliveNode2).type(), "model");
-  EXPECT_EQ(g.GetNode(kAliveNode2).description(), "1/n");
-  EXPECT_EQ(g.GetNode(kAliveNode2).size(), size);
+  EXPECT_EQ(g.GetNode(kAliveNode1).id, kAliveNode1);
+  EXPECT_EQ(g.GetNode(kAliveNode1).title, "Ряд Дирихле");
+  EXPECT_EQ(g.GetNode(kAliveNode1).type, "model");
+  EXPECT_EQ(g.GetNode(kAliveNode2).id, kAliveNode2);
+  EXPECT_EQ(g.GetNode(kAliveNode2).title, "Гармонический ряд");
+  EXPECT_EQ(g.GetNode(kAliveNode2).type, "model");
+  EXPECT_EQ(g.GetNode(kAliveNode2).description, "1/n");
+  EXPECT_EQ(g.GetNode(kAliveNode2).size, size);
   EXPECT_EQ(g.GetPosition(kAliveNode2).value(), pos);
-  EXPECT_EQ(g.GetNode(kAliveNode3).id(), kAliveNode3);
-  EXPECT_EQ(g.GetNode(kAliveNode3).title(), "Телескопический ряд");
-  EXPECT_EQ(g.GetNode(kAliveNode3).type(), "model");
+  EXPECT_EQ(g.GetNode(kAliveNode3).id, kAliveNode3);
+  EXPECT_EQ(g.GetNode(kAliveNode3).title, "Телескопический ряд");
+  EXPECT_EQ(g.GetNode(kAliveNode3).type, "model");
 
   for (RelationId id = 0; id < src.next_id_relation; ++id) {
     if (id == kAliveRelation) {
@@ -202,10 +202,10 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
       EXPECT_FALSE(g.HasRelation(id));
     }
   }
-  EXPECT_EQ(g.GetRelation(kAliveRelation).from(), kAliveNode1);
-  EXPECT_EQ(g.GetRelation(kAliveRelation).to(), kAliveNode2);
-  EXPECT_EQ(g.GetRelation(kAliveRelation).description(), "");
-  EXPECT_EQ(g.GetRelation(kAliveRelation).type(), "has_special_case");
+  EXPECT_EQ(g.GetRelation(kAliveRelation).from, kAliveNode1);
+  EXPECT_EQ(g.GetRelation(kAliveRelation).to, kAliveNode2);
+  EXPECT_EQ(g.GetRelation(kAliveRelation).description, "");
+  EXPECT_EQ(g.GetRelation(kAliveRelation).type, "has_special_case");
 }
 
 TEST(GraphFromSnapshot, EmptySnapshot) {
@@ -232,7 +232,7 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
 
   Graph g = Graph::FromSnapshot(src);
   ASSERT_TRUE(g.HasNode(0));
-  EXPECT_EQ(g.GetNode(0).title(), "Нулевой");
+  EXPECT_EQ(g.GetNode(0).title, "Нулевой");
   EXPECT_EQ(g.GetPosition(0), std::optional<ravel::Position>(pos));
 
   const GraphSnapshot dest = g.ToSnapshot();
@@ -254,12 +254,12 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
 
   Graph g = Graph::FromSnapshot(src);
   ASSERT_TRUE(g.HasRelation(0));
-  EXPECT_EQ(g.GetRelation(0).from(), 0);
-  EXPECT_EQ(g.GetRelation(0).to(), 0);
+  EXPECT_EQ(g.GetRelation(0).from, 0);
+  EXPECT_EQ(g.GetRelation(0).to, 0);
 
   std::vector<RelationId> live_ids;
   g.ForEachLiveRelation([&live_ids](const Relation& relation) {
-    live_ids.push_back(relation.id());
+    live_ids.push_back(relation.id);
     return true;
   });
   EXPECT_EQ(live_ids, std::vector<RelationId>{0});
@@ -330,8 +330,8 @@ TEST(GraphFromSnapshot, NextLessThanMaxId) {
 }
 
 TEST(GraphFromSnapshot, NonPositiveNodeSize) {
-  // Инвариант size > 0 держит конструктор Node: битый узел не может
-  // существовать в снимке, поэтому FromSnapshot его никогда не увидит.
+  // Node — DTO без собственных инвариантов; граница FromSnapshot обязана
+  // отклонить некорректный размер до построения Graph.
   GraphSnapshot src;
   src.next_id_node = 9;
   src.next_id_relation = 5;
@@ -345,9 +345,10 @@ TEST(GraphFromSnapshot, NonPositiveNodeSize) {
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
   src.positions.push_back(std::nullopt);
   const double size = -4.0;
-  EXPECT_THROW(src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size),
-               std::invalid_argument);
-  EXPECT_EQ(src.nodes.size(), 1);  // strong guarantee: снимок не тронут
+  src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
+  src.positions.push_back(std::nullopt);
+
+  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
 }
 
 TEST(GraphFromSnapshot, InvalidNodeType) {
@@ -557,11 +558,11 @@ TEST(GraphForEachLive, TryIterate) {
   std::vector<NodeId> live_node_ids;
   std::vector<RelationId> live_relation_ids;
   src.ForEachLiveNode([&live_node_ids](const Node& node) {
-    live_node_ids.push_back(node.id());
+    live_node_ids.push_back(node.id);
     return true;
   });
   src.ForEachLiveRelation([&live_relation_ids](const Relation& relation) {
-    live_relation_ids.push_back(relation.id());
+    live_relation_ids.push_back(relation.id);
     return true;
   });
 
@@ -573,31 +574,31 @@ TEST(GraphForEachLive, TryIterate) {
   const NodeId search_for_id = 3;
   Node search_for(0, "", "");
   src.ForEachLiveNode([&search_for_id, &search_for](const Node& node) {
-    if (search_for_id == node.id()) {
+    if (search_for_id == node.id) {
       search_for = node;
       return false;
     } else {
       return true;
     }
   });
-  EXPECT_EQ(search_for.id(), search_for_id);
-  EXPECT_EQ(search_for.title(), "Признак Дирихле");
-  EXPECT_EQ(search_for.type(), "model");
+  EXPECT_EQ(search_for.id, search_for_id);
+  EXPECT_EQ(search_for.title, "Признак Дирихле");
+  EXPECT_EQ(search_for.type, "model");
 
   const RelationId search_for_id_r = 3;
   Relation search_for_r(0, 0, 0, "");
   src.ForEachLiveRelation([&search_for_id_r, &search_for_r](const Relation& relation) {
-    if (search_for_id_r == relation.id()) {
+    if (search_for_id_r == relation.id) {
       search_for_r = relation;
       return false;
     } else {
       return true;
     }
   });
-  EXPECT_EQ(search_for_r.id(), search_for_id_r);
-  EXPECT_EQ(search_for_r.from(), 0);
-  EXPECT_EQ(search_for_r.to(), 3);
-  EXPECT_EQ(search_for_r.type(), "has_special_case");
+  EXPECT_EQ(search_for_r.id, search_for_id_r);
+  EXPECT_EQ(search_for_r.from, 0);
+  EXPECT_EQ(search_for_r.to, 3);
+  EXPECT_EQ(search_for_r.type, "has_special_case");
 }
 
 TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
@@ -861,8 +862,8 @@ TEST(GraphFromSnapshot, UnsortedOrderAccepted) {
 
   Graph g = Graph::FromSnapshot(src);
   EXPECT_TRUE(g.HasNode(1) && g.HasNode(2) && g.HasNode(3));
-  EXPECT_EQ(g.GetNode(1).title(), "Ряд Дирихле");
-  EXPECT_EQ(g.GetNode(3).title(), "Телескопический ряд");
+  EXPECT_EQ(g.GetNode(1).title, "Ряд Дирихле");
+  EXPECT_EQ(g.GetNode(3).title, "Телескопический ряд");
   EXPECT_TRUE(g.HasRelation(1));
   EXPECT_EQ(g.next_id_node(), 4);
   EXPECT_EQ(g.GetPosition(2).value(), pos);
@@ -988,9 +989,9 @@ TEST(GraphToSnapshot, PositionsParallelToLiveNodes) {
   GraphSnapshot dest = g.ToSnapshot();
   ASSERT_EQ(dest.nodes.size(), 2);
   ASSERT_EQ(dest.positions.size(), dest.nodes.size());
-  EXPECT_EQ(dest.nodes[0].id(), keep);
+  EXPECT_EQ(dest.nodes[0].id, keep);
   EXPECT_EQ(dest.positions[0], std::nullopt);  // keep не двигали
-  EXPECT_EQ(dest.nodes[1].id(), moved);
+  EXPECT_EQ(dest.nodes[1].id, moved);
   EXPECT_EQ(dest.positions[1].value(), ravel::Position(10.0, 20.0));
 }
 

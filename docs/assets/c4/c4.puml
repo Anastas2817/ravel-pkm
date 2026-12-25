@@ -87,7 +87,7 @@ Relation ..> RelationType : type по имени
 legend bottom
   Обязанности: Graph — единственный владелец
   инвариантов модели; Node/Relation/Position — DTO
-  (данные + читающие геттеры, без логики);
+  (публичные данные + operator==, без логики);
   NodeType/RelationType — неизменяемые после
   создания (R8, «тип отстаивает своё»);
   GraphSnapshot — нейтральные данные для переноса

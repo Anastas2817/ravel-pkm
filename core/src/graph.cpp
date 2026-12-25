@@ -44,8 +44,8 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
 
   // apply
   Node src = nodes_[id];
-  if (title == src.title() && type == src.type() && description == src.description() &&
-      size == src.size()) {
+  if (title == src.title && type == src.type && description == src.description &&
+      size == src.size) {
     return src;
   }
   nodes_[id] = Node(id, title, type, description, size);
@@ -94,10 +94,10 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
 
   // apply
   Relation src = relations_[id];
-  if (type == src.type() && description == src.description()) {
+  if (type == src.type && description == src.description) {
     return src;
   }
-  relations_[id] = Relation(id, src.from(), src.to(), type, description);
+  relations_[id] = Relation(id, src.from, src.to, type, description);
   return src;
 }
 
@@ -117,7 +117,7 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
     return result;
   }
   for (const RelationId id : it->second) {
-    if (relations_[id].to() == to && relations_[id].type() == type) {
+    if (relations_[id].to == to && relations_[id].type == type) {
       result.push_back(id);
     }
   }
@@ -171,8 +171,8 @@ void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
   // an empty entry, and find() on it would return end(). Hence the guards.
   for (const RelationId id : unique_ids) {
     relation_states_[id] = LifeState::Restorable;
-    const NodeId from = relations_[id].from();
-    const NodeId to = relations_[id].to();
+    const NodeId from = relations_[id].from;
+    const NodeId to = relations_[id].to;
     if (HasNode(from)) {
       access_[from].erase(std::find(access_[from].begin(), access_[from].end(), id));
     }
@@ -204,16 +204,16 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
   for ([[maybe_unused]] const RelationId id : unique) {
     assert(id < next_id_relation_);
     assert(relation_states_[id] == LifeState::Restorable);
-    assert(HasNode(relations_[id].from()));
-    assert(HasNode(relations_[id].to()));
+    assert(HasNode(relations_[id].from));
+    assert(HasNode(relations_[id].to));
   }
 
   // apply
   for (const RelationId id : unique) {
     relation_states_[id] = LifeState::Alive;
-    access_[relations_[id].from()].push_back(id);
-    if (relations_[id].to() != relations_[id].from()) {
-      access_[relations_[id].to()].push_back(id);
+    access_[relations_[id].from].push_back(id);
+    if (relations_[id].to != relations_[id].from) {
+      access_[relations_[id].to].push_back(id);
     }
   }
 }
@@ -255,38 +255,38 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
   std::unordered_set<NodeId> alive_nodes;
   for (const Node& i : src.nodes) {
     // invariant 5
-    if (!src.ontology_node.contains(i.type())) {
+    if (!src.ontology_node.contains(i.type)) {
       throw std::runtime_error("Graph::FromSnapshot node with non-existent type");
     }
     // invariant 1
-    if (!alive_nodes.insert(i.id()).second) {
+    if (!alive_nodes.insert(i.id).second) {
       throw std::runtime_error("Graph::FromSnapshot node with repeated id");
     }
-    if (i.id() >= src.next_id_node) {
+    if (i.id >= src.next_id_node) {
       throw std::runtime_error("Graph::FromSnapshot node with id >= next_id");
     }
-    if (!IsValidSize(i.size())) {
+    if (!IsValidSize(i.size)) {
       throw std::runtime_error("Graph::FromSnapshot node with non-positive/nan/inf size");
     }
   }
   std::unordered_set<RelationId> alive_relations;
   for (const Relation& i : src.relations) {
     // invariant 5
-    if (!src.ontology_relation.contains(i.type())) {
+    if (!src.ontology_relation.contains(i.type)) {
       throw std::runtime_error("Graph::FromSnapshot relation with non-existent type");
     }
     // invariant 4
-    if (alive_nodes.count(i.from()) != 1) {
+    if (alive_nodes.count(i.from) != 1) {
       throw std::runtime_error("Graph::FromSnapshot relation with non-existent from");
     }
-    if (alive_nodes.count(i.to()) != 1) {
+    if (alive_nodes.count(i.to) != 1) {
       throw std::runtime_error("Graph::FromSnapshot relation with non-existent to");
     }
     // invariant 1
-    if (!alive_relations.insert(i.id()).second) {
+    if (!alive_relations.insert(i.id).second) {
       throw std::runtime_error("Graph::FromSnapshot relation with repeated id");
     }
-    if (i.id() >= src.next_id_relation) {
+    if (i.id >= src.next_id_relation) {
       throw std::runtime_error("Graph::FromSnapshot relation with id >= next_id");
     }
   }
@@ -309,19 +309,19 @@ Graph Graph::FromSnapshot(  // NOLINT(readability-function-cognitive-complexity)
   g.node_states_ = std::vector<LifeState>(src.next_id_node, LifeState::Dead);
   for (std::size_t i = 0; i < src.nodes.size(); ++i) {
     const Node& node = src.nodes[i];
-    g.nodes_[node.id()] = node;
-    g.positions_[node.id()] = src.positions[i];
-    g.node_states_[node.id()] = LifeState::Alive;
+    g.nodes_[node.id] = node;
+    g.positions_[node.id] = src.positions[i];
+    g.node_states_[node.id] = LifeState::Alive;
   }
   // placeholder ADR-002 11
   g.relations_ = std::vector<Relation>(src.next_id_relation, Relation(0, 0, 0, ""));
   g.relation_states_ = std::vector<LifeState>(src.next_id_relation, LifeState::Dead);
   for (const Relation& relation : src.relations) {
-    g.relations_[relation.id()] = relation;
-    g.relation_states_[relation.id()] = LifeState::Alive;
-    g.access_[relation.from()].push_back(relation.id());
-    if (relation.to() != relation.from()) {
-      g.access_[relation.to()].push_back(relation.id());
+    g.relations_[relation.id] = relation;
+    g.relation_states_[relation.id] = LifeState::Alive;
+    g.access_[relation.from].push_back(relation.id);
+    if (relation.to != relation.from) {
+      g.access_[relation.to].push_back(relation.id);
     }
   }
 
@@ -358,6 +358,9 @@ GraphSnapshot Graph::ToSnapshot() const {
   return dest;
 }
 
+// Exact == for Node::size and Position::x_/y_ is intentional: these stored
+// values are compared for session/storage identity, not computed geometry.
+// A mismatch must surface rather than be hidden by an epsilon.
 bool Graph::SessionEqual(const Graph& other) const {
   if (next_id_node_ != other.next_id_node_ || next_id_relation_ != other.next_id_relation_ ||
       nodes_ != other.nodes_ || relations_ != other.relations_ || positions_ != other.positions_ ||

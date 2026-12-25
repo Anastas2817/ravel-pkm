@@ -21,94 +21,28 @@ namespace ravel {
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
 
-class Node {  // DTO
- public:
-  Node(NodeId id, std::string title, std::string type, std::string description = "",
-       double size = 1)
-      : id_(id),
-        type_(std::move(type)),
-        title_(std::move(title)),
-        description_(std::move(description)),
-        size_(IsValidSize(size) ? size
-                                : throw std::invalid_argument("Node::Node non-positive size")) {
-  }
+struct Node {  // DTO
+  bool operator==(const Node&) const = default;
 
-  [[nodiscard]] NodeId id() const noexcept {
-    return id_;
-  }
-  [[nodiscard]] const std::string& type() const noexcept {
-    return type_;
-  }
-
-  [[nodiscard]] const std::string& title() const noexcept {
-    return title_;
-  }
-  [[nodiscard]] const std::string& description() const noexcept {
-    return description_;
-  }
-  [[nodiscard]] double size() const noexcept {
-    return size_;
-  }
-
-  // Exact == for doubles is intentional: size_ is stored
-  // values compared for identity after serialization round-trips, not results
-  // of floating-point computation. A bit-level mismatch here is a storage bug
-  // and must surface, not be masked by an epsilon. Approximate comparison is
-  // for computed values (layout geometry) only. See implementation.md,
-  // note to rule 18.
-  bool operator==(const Node& other) const = default;
-
- private:
-  // Identity
-  NodeId id_ = 0;
-  std::string type_;
-
-  // Local data
-  std::string title_;
-  std::string description_;
-  double size_ = 1;
+  NodeId id = 0;
+  std::string title;
+  std::string type;
+  std::string description;
+  double size = 1;
 };
 
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
 
-class Relation {  // DTO
- public:
-  Relation(RelationId id, NodeId from, NodeId to, std::string type, std::string description = "")
-      : id_(id),
-        from_(from),
-        to_(to),
-        type_(std::move(type)),
-        description_(std::move(description)) {
-  }
+struct Relation {  // DTO
+  bool operator==(const Relation&) const = default;
 
-  [[nodiscard]] RelationId id() const noexcept {
-    return id_;
-  }
-  [[nodiscard]] NodeId from() const noexcept {
-    return from_;
-  }
-  [[nodiscard]] NodeId to() const noexcept {
-    return to_;
-  }
-  [[nodiscard]] const std::string& type() const noexcept {
-    return type_;
-  }
-
-  [[nodiscard]] const std::string& description() const noexcept {
-    return description_;
-  }
-
-  bool operator==(const Relation& other) const = default;
-
- private:
-  RelationId id_ = 0;
-  NodeId from_ = 0;
-  NodeId to_ = 0;
-  std::string type_;
-
-  std::string description_;
+  RelationId id = 0;
+  NodeId from = 0;
+  NodeId to = 0;
+  std::string type;
+  std::string description;
 };
 
 template <typename Fn>
@@ -120,13 +54,7 @@ struct Position {  // DTO
   double x_;
   double y_;
 
-  bool operator==(const Position&) const =
-      default;  // Exact == for doubles is intentional: x_, y_ are stored
-  // values compared for identity after serialization round-trips, not results
-  // of floating-point computation. A bit-level mismatch here is a storage bug
-  // and must surface, not be masked by an epsilon. Approximate comparison is
-  // for computed values (layout geometry) only. See implementation.md,
-  // note to rule 18.
+  bool operator==(const Position&) const = default;
 };
 
 enum class LifeState : std::uint8_t { Dead, Restorable, Alive };

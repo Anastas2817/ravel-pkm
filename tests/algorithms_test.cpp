@@ -48,7 +48,7 @@ TEST(FindCycleHints, TriangleYieldsSingleHintInTraversalOrder) {
 
   const std::vector<std::vector<RelationId>> hints = FindCycleHints(g);
   ASSERT_EQ(hints.size(), 1);
-  EXPECT_EQ(g.GetRelation(hints[0][0]).type(), "is_a");
+  EXPECT_EQ(g.GetRelation(hints[0][0]).type, "is_a");
   // Порядок обхода: первое ребро выходит из a, замыкающее — последнее.
   EXPECT_EQ(hints[0], (std::vector<RelationId>{ab, bc, ca}));
 }
@@ -69,7 +69,7 @@ TEST(FindCycleHints, TwoIndependentCyclesAreSeparateHints) {
   const std::vector<std::vector<RelationId>> hints = FindCycleHints(g);
   ASSERT_EQ(hints.size(), 2);
   for (const std::vector<RelationId>& hint : hints) {
-    EXPECT_EQ(g.GetRelation(hint[0]).type(), "is_a");
+    EXPECT_EQ(g.GetRelation(hint[0]).type, "is_a");
   }
   // Детерминизм: сканирование s по возрастанию id, порядок hint'ов стабилен.
   EXPECT_EQ(hints[0], (std::vector<RelationId>{ab, ba}));
@@ -97,7 +97,7 @@ TEST(FindCycleHints, ParallelEdgesProduceSeparateHints) {
   // Один и тот же цикл, но параллельные рёбра A->B дают две материализации.
   ASSERT_EQ(hints.size(), 2);
   for (const std::vector<RelationId>& hint : hints) {
-    EXPECT_EQ(g.GetRelation(hint[0]).type(), "is_a");
+    EXPECT_EQ(g.GetRelation(hint[0]).type, "is_a");
     ASSERT_EQ(hint.size(), 3);
     EXPECT_EQ(hint[1], bc);
     EXPECT_EQ(hint[2], ca);
@@ -121,7 +121,7 @@ TEST(FindCycleHints, CyclesAreDetectedPerRelationType) {
 
   const std::vector<std::vector<RelationId>> hints = FindCycleHints(g);
   ASSERT_EQ(hints.size(), 1);
-  EXPECT_EQ(g.GetRelation(hints[0][0]).type(), "is_a");
+  EXPECT_EQ(g.GetRelation(hints[0][0]).type, "is_a");
   EXPECT_EQ(hints[0], (std::vector<RelationId>{bc, cb}));
 }
 
@@ -134,7 +134,7 @@ TEST(FindCycleHints, SelfLoopIsSingleEdgeHint) {
 
   const std::vector<std::vector<RelationId>> hints = FindCycleHints(g);
   ASSERT_EQ(hints.size(), 1);
-  EXPECT_EQ(g.GetRelation(hints[0][0]).type(), "is_a");
+  EXPECT_EQ(g.GetRelation(hints[0][0]).type, "is_a");
   EXPECT_EQ(hints[0], (std::vector<RelationId>{aa}));
 }
 

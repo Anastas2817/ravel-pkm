@@ -74,12 +74,12 @@ class Rng {
 // узла (наблюдаемая часть инварианта 8).
 void CheckInvariants(const ravel::Graph& g) {
   g.ForEachLiveNode([&g](const ravel::Node& node) {
-    EXPECT_NO_THROW((void)g.GetPosition(node.id()));
+    EXPECT_NO_THROW((void)g.GetPosition(node.id));
     return true;
   });
   g.ForEachLiveRelation([&g](const ravel::Relation& relation) {
-    EXPECT_TRUE(g.HasNode(relation.from()));
-    EXPECT_TRUE(g.HasNode(relation.to()));
+    EXPECT_TRUE(g.HasNode(relation.from));
+    EXPECT_TRUE(g.HasNode(relation.to));
     return true;
   });
 }
