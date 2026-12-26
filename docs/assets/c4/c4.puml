@@ -18,66 +18,68 @@ class Graph {
   +DeleteNodes / DeleteRelations (делегаты Delete)
   +RestoreNodes / RestoreRelations
   +GetPosition
-  +OntologyNode / OntologyRelation
+  +ontology_node() / ontology_relation() : словари
   +ForEachLiveNode / ForEachLiveRelation
   +SessionEqual
   --
-  -ontology_node_ : map<string, NodeType>
-  -ontology_relation_ : map<string, RelationType>
+  -ontology_ : Ontology (делегирует типы)
   -nodes_ : vector<Node>
+  -node_states_ : vector<LifeState>
   -relations_ : vector<Relation>
+  -relation_states_ : vector<LifeState>
   -access_ : map<NodeId, vector<RelationId>>
   -positions_ : vector<optional<Position>>
-  -next_id_node_ / next_id_relation_ : uint64_t
+  -next_id_node_ / next_id_relation_ : uint64_t (от 0, слот = id)
 }
 
-class Node <<DTO>> {
-  +Id / Type / Title / Description / Size
-  --
-  -id_ : NodeId
-  -type_ / title_ / description_ : string
-  -size_ : double
+class Node <<plain struct>> {
+  +id : NodeId (0 по умолчанию у placeholder)
+  +title / type / description : string
+  +size : double (= 1)
 }
 
-class Relation <<DTO>> {
-  +Id / From / To / Type / Description
-  --
-  -id_ : RelationId
-  -from_ / to_ : NodeId
-  -type_ / description_ : string
+class Relation <<plain struct>> {
+  +id : RelationId
+  +from / to : NodeId
+  +type / description : string
 }
 
-class Position <<DTO>> {
+class Position <<struct>> {
   +x_ / y_ : double
 }
 
 class NodeType {
-  +Color / Shape / FrameColor
-  --
-  -color_ / shape_ / frame_color_ : string
+  +color : string (#RRGGBB)
+  +shape : Shape (enum)
+  +frame_color : string
 }
 
 class RelationType {
-  +Color / Arrow / Symmetric / Transitive
-  --
-  -color_ : string
-  -arrow_ : string (solid, dashed, dotted)
-  -symmetric_ / transitive_ : bool
+  +color : string
+  +arrow : Arrow (enum: solid, dashed, dotted)
+  +symmetric / transitive : bool
 }
 
 class GraphSnapshot {
-  +ontology_node : map<string, NodeType>
-  +ontology_relation : map<string, RelationType>
+  +ontology_node : map<string, NodeTypeSnapshot>
+  +ontology_relation : map<string, RelationTypeSnapshot>
   +nodes : vector<Node>
   +relations : vector<Relation>
   +next_id_node / next_id_relation
   +positions : vector<optional<Position>>
 }
 
+class Ontology {
+  +AddNodeType / AddRelationType
+  +ResolveNode / ResolveRelation
+  +HasNodeType / HasRelationType
+}
+
 Graph *-- Node
 Graph *-- Relation
-Graph *-- NodeType
-Graph *-- RelationType
+Graph *-- Ontology : ontology_
+Ontology *-- NodeType
+Ontology *-- RelationType
 Graph *-- Position : positions_
 Graph ..> GraphSnapshot : ToSnapshot
 GraphSnapshot ..> Graph : FromSnapshot
