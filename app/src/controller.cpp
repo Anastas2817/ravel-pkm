@@ -61,6 +61,11 @@ ControllerResult Controller::SaveAs(std::filesystem::path p) {
   }
 
   file.close();
+  if (!file) {
+    std::error_code ec;
+    std::filesystem::remove(temp, ec);
+    return std::unexpected(ControllerError::IoError);
+  }
   std::error_code ec;
   std::filesystem::rename(temp, p, ec);
   if (ec) {
