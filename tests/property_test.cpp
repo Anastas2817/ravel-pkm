@@ -159,6 +159,9 @@ void RunFuzz(std::uint32_t seed) {
       // invariant was deliberately left out — so independent picks are fine.
       const ravel::NodeId from = live[rng.Below(live.size())];
       const ravel::NodeId to = live[rng.Below(live.size())];
+      if (g.ResolveRelationId(from, to, "rt").has_value()) {
+        continue;  // дубликат (from, to, type) запрещён
+      }
       ravel::app::AddRelationCmd cmd{.from = from, .to = to, .type = "rt", .description = ""};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       created_relations.push_back(g.next_id_relation() - 1);
@@ -340,8 +343,15 @@ void RunControllerFuzz(std::uint32_t seed) {
       if (nodes.empty()) {
         continue;
       }
-      result = c.AddRelation(nodes[rng.Below(nodes.size())], nodes[rng.Below(nodes.size())], "rt",
-                             "relation-" + std::to_string(step));
+      const ravel::NodeId from = nodes[rng.Below(nodes.size())];
+      const ravel::NodeId to = nodes[rng.Below(nodes.size())];
+      const auto relations = c.Relations();
+      if (std::any_of(relations.begin(), relations.end(), [&](const auto& r) {
+            return r.from == from && r.to == to && r.type == "rt";
+          })) {
+        continue;  // дубликат (from, to, type) запрещён
+      }
+      result = c.AddRelation(from, to, "rt", "relation-" + std::to_string(step));
     } else if (dice < 50) {
       const auto nodes = LiveNodeIds(c);
       if (nodes.empty()) {

@@ -81,29 +81,17 @@ TEST(FindCycleHints, TwoIndependentCyclesAreSeparateHints) {
   }
 }
 
-TEST(FindCycleHints, ParallelEdgesProduceSeparateHints) {
+TEST(FindCycleHints, ParallelRelationsAreRejected) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
-  const NodeId c = g.AddNode("C", "model");
-  const RelationId ab1 = g.AddRelation(a, b, "is_a");
-  const RelationId ab2 = g.AddRelation(a, b, "is_a");
-  const RelationId bc = g.AddRelation(b, c, "is_a");
-  const RelationId ca = g.AddRelation(c, a, "is_a");
+  g.AddRelation(a, b, "is_a");
 
-  const std::vector<std::vector<RelationId>> hints = FindCycleHints(g);
-  // Один и тот же цикл, но параллельные рёбра A->B дают две материализации.
-  ASSERT_EQ(hints.size(), 2);
-  for (const std::vector<RelationId>& hint : hints) {
-    EXPECT_EQ(g.GetRelation(hint[0]).type, "is_a");
-    ASSERT_EQ(hint.size(), 3);
-    EXPECT_EQ(hint[1], bc);
-    EXPECT_EQ(hint[2], ca);
-  }
-  EXPECT_EQ(hints[0][0], ab1);
-  EXPECT_EQ(hints[1][0], ab2);
+  // Повторное ребро с тем же from, to и type запрещено.
+  EXPECT_THROW(g.AddRelation(a, b, "is_a"), ravel::DomainError);
+  EXPECT_TRUE(FindCycleHints(g).empty());
 }
 
 TEST(FindCycleHints, CyclesAreDetectedPerRelationType) {
@@ -153,7 +141,7 @@ TEST(FindCycleHints, SymmetricTypesAreExcluded) {
   EXPECT_TRUE(FindCycleHints(g).empty());
 }
 
-TEST(GraphResolveRelationIds, LookupValidationAndEmptyMatch) {
+TEST(GraphResolveRelationId, LookupValidationAndEmptyMatch) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
@@ -161,13 +149,17 @@ TEST(GraphResolveRelationIds, LookupValidationAndEmptyMatch) {
   const NodeId b = g.AddNode("B", "model");
   const RelationId ab = g.AddRelation(a, b, "is_a");
 
-  EXPECT_EQ(g.ResolveRelationIds(a, b, "is_a"), (std::vector<RelationId>{ab}));
-  EXPECT_TRUE(g.ResolveRelationIds(b, a, "is_a").empty());
+  EXPECT_EQ(g.ResolveRelationId(a, b, "is_a"), ab);
+  EXPECT_EQ(g.ResolveRelationId(b, a, "is_a"), std::nullopt);
+
+  // Входящее ребро b->a лежит в access_[a], но не является петлёй a->a.
+  g.AddRelation(b, a, "is_a");
+  EXPECT_EQ(g.ResolveRelationId(a, a, "is_a"), std::nullopt);
 
   g.DeleteNodes({b});
-  EXPECT_THROW(g.ResolveRelationIds(a, b, "is_a"), ravel::DomainError);
-  EXPECT_THROW(g.ResolveRelationIds(b, a, "is_a"), ravel::DomainError);
-  EXPECT_THROW(g.ResolveRelationIds(a, a, "unknown"), ravel::DomainError);
+  EXPECT_THROW(g.ResolveRelationId(a, b, "is_a"), ravel::DomainError);
+  EXPECT_THROW(g.ResolveRelationId(b, a, "is_a"), ravel::DomainError);
+  EXPECT_THROW(g.ResolveRelationId(a, a, "unknown"), ravel::DomainError);
 }
 
 namespace {
@@ -231,8 +223,10 @@ TEST(FindHubHints, SelfLoopCountsOncePerAdr004) {
   g.AddRelation(center, center, "is_a");
   // 4 спицы + петля (= 1 связь по ADR-004) = 5 — тени нет.
   EXPECT_EQ(FindHubHints(g)[center], 0);
-  g.AddRelation(center, center, "is_a");
-  // 6 — тень с перелётом 1.
+  const NodeId leaf = g.AddNode("extra_leaf", "model");
+  g.AddRelation(center, leaf, "is_a");
+  // 6 — тень с перелётом 1; повторная петля запрещена контрактом графа.
+  EXPECT_THROW(g.AddRelation(center, center, "is_a"), ravel::DomainError);
   EXPECT_EQ(FindHubHints(g)[center], 1);
 }
 

@@ -141,9 +141,10 @@ class Graph {
   /// @return Relation before the change, for undo.
   /// @throws DomainError if the relation is dead or the type is unknown.
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
-  /// @return Ids of live relations matching from, to, and type.
+  /// @return Id of the live relation matching from, to, and type, or std::nullopt if none.
   /// @throws DomainError if an endpoint is dead or the type is unknown.
-  std::vector<RelationId> ResolveRelationIds(NodeId from, NodeId to, const std::string& type) const;
+  std::optional<RelationId> ResolveRelationId(NodeId from, NodeId to,
+                                              const std::string& type) const;
   /// @return Previous position, or std::nullopt if none was set.
   /// @throws DomainError if the node is dead or the position is non-finite.
   std::optional<Position> MoveNode(NodeId id, Position pos);

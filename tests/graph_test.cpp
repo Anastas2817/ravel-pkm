@@ -55,7 +55,7 @@ TEST(GraphSparseAccess, IsolatedNodeQueriesReturnEmpty) {
   const NodeId from = g.AddNode("A", "model");
   const NodeId to = g.AddNode("B", "model");
 
-  EXPECT_TRUE(g.ResolveRelationIds(from, to, "is_a").empty());
+  EXPECT_EQ(g.ResolveRelationId(from, to, "is_a"), std::nullopt);
 
   g.DeleteNodes({from});
   g.RestoreNodes({from});
@@ -80,7 +80,7 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasRelation(id));
   EXPECT_FALSE(g.HasRelation(std::numeric_limits<RelationId>::max()));
-  EXPECT_EQ(g.ResolveRelationIds(from, to, "has_special_case"), std::vector<RelationId>{id});
+  EXPECT_EQ(g.ResolveRelationId(from, to, "has_special_case"), id);
   EXPECT_EQ(g.next_id_relation(), id + 1);  // инвариант 1: счётчик выдал id
 }
 
@@ -755,8 +755,8 @@ TEST(GraphDelete, ReturnedIdsDriveFullUndo) {
   EXPECT_TRUE(g.HasRelation(cascade));
   EXPECT_TRUE(g.HasRelation(standalone));
   EXPECT_TRUE(g.HasRelation(untouched));
-  EXPECT_EQ(g.ResolveRelationIds(a, b, "has_special_case"), std::vector<RelationId>{cascade});
-  EXPECT_EQ(g.ResolveRelationIds(b, c, "has_special_case"), std::vector<RelationId>{untouched});
+  EXPECT_EQ(g.ResolveRelationId(a, b, "has_special_case"), cascade);
+  EXPECT_EQ(g.ResolveRelationId(b, c, "has_special_case"), untouched);
 }
 
 TEST(GraphDelete, DelegatesMatchSingleEntryPoint) {

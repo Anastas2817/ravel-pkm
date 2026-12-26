@@ -143,6 +143,12 @@ RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::str
   if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
     throw DomainError("Graph::AddRelation id > kMaxEntities");
   }
+  for (const RelationId id : access_[from]) {
+    const Relation& rel = relations_[id];
+    if (rel.from == from && rel.to == to && rel.type == type) {
+      throw DomainError("Graph::AddRelation relation with same from, to and type already exists");
+    }
+  }
   ReserveRelation(next_id_relation_);
   ReserveAccess(from, to);
 
@@ -176,8 +182,8 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   return src;
 }
 
-std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
-                                                  const std::string& type) const {
+std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
+                                                   const std::string& type) const {
   // validate
   if (!HasNode(from) || !HasNode(to)) {
     throw DomainError("Graph::ResolveRelationId non-existent from/to");
@@ -187,17 +193,16 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
   }
 
   // apply
-  std::vector<RelationId> result;
-  const auto it = access_.find(from);
+  auto it = access_.find(from);
   if (it == access_.end()) {
-    return result;
+    return std::nullopt;
   }
   for (const RelationId id : it->second) {
-    if (relations_[id].to == to && relations_[id].type == type) {
-      result.push_back(id);
+    if (relations_[id].from == from && relations_[id].to == to && relations_[id].type == type) {
+      return id;
     }
   }
-  return result;
+  return std::nullopt;
 }
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
