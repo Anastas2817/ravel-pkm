@@ -29,6 +29,7 @@
 #include "controller.hpp"
 #include "graph.hpp"
 #include "storage.hpp"
+#include "temp_dir.hpp"
 #include "validation.hpp"
 
 #include <algorithm>
@@ -310,9 +311,8 @@ std::vector<ravel::RelationId> LiveRelationIds(const ravel::app::Controller& c) 
 
 void RunControllerFuzz(std::uint32_t seed) {
   Rng rng(seed);
-  const std::filesystem::path source =
-      std::filesystem::temp_directory_path() /
-      ("ravel_controller_property_" + std::to_string(seed) + ".json");
+  ravel::tests::TempDir temp_dir;
+  const std::filesystem::path source = temp_dir.path() / "controller_property.json";
   {
     ravel::Graph g;
     g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");

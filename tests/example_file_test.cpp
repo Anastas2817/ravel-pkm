@@ -1,4 +1,5 @@
 #include "controller.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -41,8 +42,8 @@ TEST(ExampleFile, ResaveIsByteIdentical) {
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(p).has_value());
 
-  const std::filesystem::path tmp =
-      std::filesystem::temp_directory_path() / "ravel_example_resave.ravel.json";
+  ravel::tests::TempDir temp_dir;
+  const std::filesystem::path tmp = temp_dir.path() / "example_resave.ravel.json";
   ASSERT_TRUE(c.SaveAs(tmp).has_value());
 
   const std::string original = ReadBytes(p);

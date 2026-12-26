@@ -3,13 +3,14 @@
 // (Nodes()/NodeTypeNames() — DTO NodeView). Проверяем это; состояние графа
 // покрывают graph_test (ядро) и property_test (оракулы).
 //
-// Файловые тесты работают в temp_directory_path() с уникальными именами
-// и подчищают за собой. SaveAs атомарен (temp + rename) — его корректность
-// проверяем косвенно: записанный файл должен читаться JsonStorage::Load.
+// Каждый файловый тест работает в отдельном временном каталоге и подчищает
+// за собой. SaveAs атомарен (temp + rename) — его корректность проверяем
+// косвенно: записанный файл должен читаться JsonStorage::Load.
 
 #include "controller.hpp"
 
 #include "storage.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -22,22 +23,13 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Фикстура: уникальные пути во временном каталоге + подчистка (включая
-// возможный недоперемещённый .tmp — след атомарного SaveAs при сбоях).
+// Каталог уникален даже между процессами CTest, включая файлы .tmp от SaveAs.
 class ControllerIoTest : public ::testing::Test {
  protected:
-  void TearDown() override {
-    std::error_code ec;
-    fs::remove(good_path_, ec);
-    fs::remove(good_path_.string() + ".tmp", ec);
-    fs::remove(source_path_, ec);
-    fs::remove(rename_path_.string() + ".tmp", ec);
-    fs::remove_all(rename_path_, ec);
-  }
-
-  fs::path good_path_ = fs::temp_directory_path() / "ravel_ctrl_good.json";
-  fs::path source_path_ = fs::temp_directory_path() / "ravel_ctrl_source.json";
-  fs::path rename_path_ = fs::temp_directory_path() / "ravel_ctrl_rename_target";
+  ravel::tests::TempDir temp_dir_;
+  fs::path good_path_ = temp_dir_.path() / "good.json";
+  fs::path source_path_ = temp_dir_.path() / "source.json";
+  fs::path rename_path_ = temp_dir_.path() / "rename_target";
 };
 
 // Готовит файл с графом, в котором есть онтология (тип "nt"): контроллеру
@@ -135,7 +127,7 @@ TEST_F(ControllerIoTest, RepeatedSaveKeepsFilePathValid) {
 
 TEST_F(ControllerIoTest, SaveAsToMissingDirectoryReturnsIoError) {
   ravel::app::Controller c;
-  const fs::path no_such_dir = fs::temp_directory_path() / "ravel_ctrl_no_such_dir" / "f.json";
+  const fs::path no_such_dir = temp_dir_.path() / "no_such_dir" / "f.json";
   const auto res = c.SaveAs(no_such_dir);
   ASSERT_FALSE(res.has_value());
   EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
