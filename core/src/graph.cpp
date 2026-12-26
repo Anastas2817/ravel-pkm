@@ -1,6 +1,7 @@
 #include "graph.hpp"
 
 #include <cassert>
+#include <format>
 
 namespace ravel {
 
@@ -86,7 +87,7 @@ NodeId Graph::AddNode(std::string title, std::string type, std::string descripti
     throw DomainError("Graph::AddNode non-positive size");
   }
   if (!IsValidCounter(next_id_node_ + 1, kMaxEntities)) {
-    throw DomainError("Graph::AddNode id > kMaxEntities");
+    throw DomainError(std::format("Graph::AddNode id > {}", kMaxEntities));
   }
   ReserveNode(next_id_node_);
 
@@ -141,12 +142,15 @@ RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::str
     throw DomainError("Graph::AddRelation non-existent node to");
   }
   if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
-    throw DomainError("Graph::AddRelation id > kMaxEntities");
+    throw DomainError(std::format("Graph::AddRelation id > {}", kMaxEntities));
   }
-  for (const RelationId id : access_[from]) {
-    const Relation& rel = relations_[id];
-    if (rel.from == from && rel.to == to && rel.type == type) {
-      throw DomainError("Graph::AddRelation relation with same from, to and type already exists");
+  const auto access_it = access_.find(from);
+  if (access_it != access_.end()) {
+    for (const RelationId id : access_it->second) {
+      const Relation& rel = relations_[id];
+      if (rel.from == from && rel.to == to && rel.type == type) {
+        throw DomainError("Graph::AddRelation relation with same from, to and type already exists");
+      }
     }
   }
   ReserveRelation(next_id_relation_);

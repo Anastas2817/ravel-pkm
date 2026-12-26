@@ -1,13 +1,17 @@
 #include "graph.hpp"
 
+#include <format>
+
 namespace ravel {
 
 void ValidateSnapshotCounters(const GraphSnapshot& src, std::uint64_t max_entities) {
   if (!IsValidCounter(src.next_id_node, max_entities)) {
-    throw std::runtime_error("Graph::FromSnapshot next_id_node > limit = 1 000 000");
+    throw std::runtime_error(
+        std::format("Graph::FromSnapshot next_id_node > limit = {}", max_entities));
   }
   if (!IsValidCounter(src.next_id_relation, max_entities)) {
-    throw std::runtime_error("Graph::FromSnapshot next_id_relation > limit = 1 000 000");
+    throw std::runtime_error(
+        std::format("Graph::FromSnapshot next_id_relation > limit = {}", max_entities));
   }
 }
 
