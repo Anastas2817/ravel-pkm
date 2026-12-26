@@ -142,7 +142,7 @@ CommandResult Controller::ChangeRelation(ravel::RelationId id, std::string type,
 std::vector<NodeView> Controller::Nodes() const {
   std::vector<NodeView> result;
   s_.g.ForEachLiveNode([this, &result](const Node& node) {
-    const ravel::NodeType& t = s_.g.ResolveNode(node.type);
+    const ravel::NodeType t = s_.g.ResolveNode(node.type);
     result.emplace_back(node.id, node.title, node.description, node.size, s_.g.GetPosition(node.id),
                         node.type, t.color, t.shape, t.frame_color);
     return true;
@@ -170,7 +170,7 @@ std::vector<std::string> Controller::NodeTypeNames() const {
 std::vector<RelationView> Controller::Relations() const {
   std::vector<RelationView> result;
   s_.g.ForEachLiveRelation([this, &result](const Relation& rel) {
-    const ravel::RelationType& t = s_.g.ResolveRelation(rel.type);
+    const ravel::RelationType t = s_.g.ResolveRelation(rel.type);
     result.emplace_back(rel.id, rel.from, rel.to, rel.description, rel.type, t.color, t.arrow,
                         t.symmetric);
     return true;

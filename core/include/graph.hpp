@@ -76,12 +76,12 @@ class Graph {
     return next_id_relation_;
   }
 
-  /// @return Node type dictionary; its reference lifetime is bound to this Graph.
-  [[nodiscard]] const NodeTypes& ontology_node() const noexcept {
+  /// @return Small node type dictionary by value (independent copy); copying is cheap.
+  [[nodiscard]] NodeTypes ontology_node() const {
     return ontology_.ontology_node();
   }
-  /// @return Relation type dictionary; its reference lifetime is bound to this Graph.
-  [[nodiscard]] const RelationTypes& ontology_relation() const noexcept {
+  /// @return Small relation type dictionary by value (independent copy); copying is cheap.
+  [[nodiscard]] RelationTypes ontology_relation() const {
     return ontology_.ontology_relation();
   }
   /// @throws DomainError if the name exists or a color is invalid.
@@ -94,16 +94,16 @@ class Graph {
     ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);
   }
   /// @throws DomainError if the node type is unknown.
-  [[nodiscard]] const NodeType& ResolveNode(const std::string& name) const {
+  [[nodiscard]] NodeType ResolveNode(const std::string& name) const {
     return ontology_.ResolveNode(name);
   }
   /// @throws DomainError if the relation type is unknown.
-  [[nodiscard]] const RelationType& ResolveRelation(const std::string& name) const {
+  [[nodiscard]] RelationType ResolveRelation(const std::string& name) const {
     return ontology_.ResolveRelation(name);
   }
 
   /// @throws DomainError if the node is not alive.
-  [[nodiscard]] const Node& GetNode(NodeId id) const {
+  [[nodiscard]] Node GetNode(NodeId id) const {
     if (!HasNode(id)) {
       throw DomainError("Graph::GetNode non-existent Node");
     }
@@ -132,7 +132,7 @@ class Graph {
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "");
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
   /// @throws DomainError if the relation is not alive.
-  [[nodiscard]] const Relation& GetRelation(RelationId id) const {
+  [[nodiscard]] Relation GetRelation(RelationId id) const {
     if (!HasRelation(id)) {
       throw DomainError("Graph::GetRelation non-existent Relation");
     }
