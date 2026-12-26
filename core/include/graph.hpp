@@ -199,7 +199,10 @@ class Graph {
  private:
   /// Applies relation deletion after validation by Delete.
   void EraseRelations(const std::set<RelationId>& unique_ids);
-
+  void AssertSynced() const;
+  void ReserveNode(NodeId needed);
+  void ReserveRelation(RelationId needed);
+  void ReserveAccess(NodeId from, NodeId to);
   Ontology ontology_;
 
   std::vector<LifeState> node_states_;

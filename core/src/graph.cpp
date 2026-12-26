@@ -4,6 +4,79 @@
 
 namespace ravel {
 
+void Graph::AssertSynced() const {
+  assert(node_states_.size() == positions_.size());
+  assert(node_states_.size() == nodes_.size());
+  assert(relation_states_.size() == relations_.size());
+}
+
+void Graph::ReserveNode(NodeId needed) {
+  AssertSynced();
+
+  const std::size_t capacity = nodes_.capacity();
+  if (needed < capacity) {
+    return;
+  }
+
+  const std::size_t doubled = std::max(needed, capacity * 2);
+
+  node_states_.reserve(doubled);
+  positions_.reserve(doubled);
+  nodes_.reserve(doubled);
+}
+
+void Graph::ReserveRelation(RelationId needed) {
+  AssertSynced();
+
+  const std::size_t capacity = relations_.capacity();
+
+  if (needed < capacity) {
+    return;
+  }
+
+  const std::size_t doubled = std::max(needed, capacity * 2);
+
+  relation_states_.reserve(doubled);
+  relations_.reserve(doubled);
+}
+
+void Graph::ReserveAccess(NodeId from, NodeId to) {
+  std::map<NodeId, std::vector<RelationId>> prepared;
+  const auto prepare = [this, &prepared](NodeId id) {
+    const auto current = access_.find(id);
+    if (current != access_.end() && current->second.size() < current->second.capacity()) {
+      return;
+    }
+    const auto target = prepared.try_emplace(id).first;
+    if (current != access_.end()) {
+      target->second = current->second;
+    }
+    const std::size_t capacity = target->second.capacity();
+    target->second.reserve(capacity != 0 ? capacity * 2 : 1);
+  };
+  prepare(from);
+  if (to != from) {
+    prepare(to);
+  }
+
+  const auto commit = [this, &prepared](NodeId id) {
+    const auto source = prepared.find(id);
+    if (source == prepared.end()) {
+      return;
+    }
+    const auto target = access_.find(id);
+    if (target == access_.end()) {
+      access_.insert(prepared.extract(source));
+    } else {
+      target->second.swap(source->second);
+    }
+  };
+  commit(from);
+  if (to != from) {
+    commit(to);
+  }
+}
+
 NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
   // validate
   if (!ontology_.HasNodeType(type)) {
@@ -15,6 +88,7 @@ NodeId Graph::AddNode(std::string title, std::string type, std::string descripti
   if (!IsValidCounter(next_id_node_ + 1, kMaxEntities)) {
     throw DomainError("Graph::AddNode id > kMaxEntities");
   }
+  ReserveNode(next_id_node_);
 
   // apply
   const NodeId id = next_id_node_++;
@@ -69,6 +143,8 @@ RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::str
   if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
     throw DomainError("Graph::AddRelation id > kMaxEntities");
   }
+  ReserveRelation(next_id_relation_);
+  ReserveAccess(from, to);
 
   // apply
   const RelationId id = next_id_relation_++;
@@ -102,6 +178,7 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
 
 std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
                                                   const std::string& type) const {
+  // validate
   if (!HasNode(from) || !HasNode(to)) {
     throw DomainError("Graph::ResolveRelationId non-existent from/to");
   }
@@ -109,6 +186,7 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
     throw DomainError("Graph::ResolveRelationId non-existent type");
   }
 
+  // apply
   std::vector<RelationId> result;
   const auto it = access_.find(from);
   if (it == access_.end()) {
@@ -123,9 +201,12 @@ std::vector<RelationId> Graph::ResolveRelationIds(NodeId from, NodeId to,
 }
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
+  // validate
   if (!HasNode(id) || !IsValidPosition(pos.x_, pos.y_)) {
     throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
   }
+
+  // apply
   std::optional<Position> prev_pos = positions_[id];
   positions_[id] = pos;
   return prev_pos;
@@ -149,15 +230,21 @@ std::vector<RelationId> Graph::Delete(const std::vector<NodeId>& node_ids,
     unique_r.insert(id);
   }
 
+  for (const NodeId id : unique_n) {
+    const auto it = access_.find(id);
+    if (it != access_.end()) {
+      unique_r.insert(it->second.begin(), it->second.end());
+    }
+  }
+  const std::vector<RelationId> result(unique_r.begin(), unique_r.end());
+
   // apply
   for (const NodeId id : unique_n) {
-    const std::vector<RelationId> incident(access_[id]);
-    unique_r.insert(incident.begin(), incident.end());
     access_.erase(id);
     node_states_[id] = LifeState::Restorable;
   }
   EraseRelations(unique_r);
-  return {unique_r.begin(), unique_r.end()};
+  return result;
 }
 
 void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
@@ -197,6 +284,27 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
     assert(relation_states_[id] == LifeState::Restorable);
     assert(HasNode(relations_[id].from));
     assert(HasNode(relations_[id].to));
+  }
+  std::set<NodeId> missing_access;
+  for (const RelationId id : unique) {
+    const NodeId from = relations_[id].from;
+    const NodeId to = relations_[id].to;
+    if (!access_.contains(from)) {
+      missing_access.insert(from);
+    }
+    if (!access_.contains(to)) {
+      missing_access.insert(to);
+    }
+  }
+  try {
+    for (const RelationId id : unique) {
+      ReserveAccess(relations_[id].from, relations_[id].to);
+    }
+  } catch (...) {
+    for (const NodeId id : missing_access) {
+      access_.erase(id);
+    }
+    throw;
   }
 
   // apply
