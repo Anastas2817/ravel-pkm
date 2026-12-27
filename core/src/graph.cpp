@@ -104,7 +104,8 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
     throw DomainError(std::format("Graph::InsertNode id={} invalid size {}", id, size));
   }
   if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
-    throw DomainError(std::format("Graph::InsertNode id={} non-finite position", id));
+    throw DomainError(std::format("Graph::InsertNode id={} non-finite position ({}, {})", id,
+                                  position.x, position.y));
   }
   // Reserve capacity for all node vectors upfront so resize below never allocates.
   ReserveNode(id + 1);
@@ -130,13 +131,13 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
                        const std::string& description, double size) {
   // validate
   if (!HasNode(id)) {
-    throw DomainError("Graph::ChangeNode non-existent Node");
+    throw DomainError(std::format("Graph::ChangeNode non-existent Node id={}", id));
   }
   if (!ontology_.HasNodeType(type)) {
-    throw DomainError("Graph::ChangeNode non-existent type");
+    throw DomainError(std::format("Graph::ChangeNode id={} non-existent type '{}'", id, type));
   }
   if (!IsPositiveFinite(size)) {
-    throw DomainError("Graph::ChangeNode non-positive/inf size");
+    throw DomainError(std::format("Graph::ChangeNode id={} non-positive/inf size {}", id, size));
   }
 
   // apply
@@ -203,10 +204,10 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
                                const std::string& description) {
   // validate
   if (!HasRelation(id)) {
-    throw DomainError("Graph::ChangeRelation non-existent Relation");
+    throw DomainError(std::format("Graph::ChangeRelation non-existent Relation id={}", id));
   }
   if (!ontology_.HasRelationType(type)) {
-    throw DomainError("Graph::ChangeRelation non-existent type");
+    throw DomainError(std::format("Graph::ChangeRelation id={} non-existent type '{}'", id, type));
   }
 
   // apply
@@ -222,10 +223,10 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
                                                    const std::string& type) const {
   // validate
   if (!HasNode(from) || !HasNode(to)) {
-    throw DomainError("Graph::ResolveRelationId non-existent from/to");
+    throw DomainError(std::format("Graph::ResolveRelationId non-existent from={} to={}", from, to));
   }
   if (!ontology_.HasRelationType(type)) {
-    throw DomainError("Graph::ResolveRelationId non-existent type");
+    throw DomainError(std::format("Graph::ResolveRelationId non-existent type '{}'", type));
   }
 
   // apply
@@ -243,8 +244,12 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
 
 Position Graph::MoveNode(NodeId id, Position pos) {
   // validate
-  if (!HasNode(id) || !std::isfinite(pos.x) || !std::isfinite(pos.y)) {
-    throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
+  if (!HasNode(id)) {
+    throw DomainError(std::format("Graph::MoveNode non-existent Node id={}", id));
+  }
+  if (!std::isfinite(pos.x) || !std::isfinite(pos.y)) {
+    throw DomainError(
+        std::format("Graph::MoveNode id={} non-finite position ({}, {})", id, pos.x, pos.y));
   }
 
   // apply
@@ -258,12 +263,12 @@ std::set<RelationId> Graph::Delete(const std::set<NodeId>& node_ids,
   // validate
   for (const NodeId id : node_ids) {
     if (!HasNode(id)) {
-      throw DomainError("Graph::Delete non-existent Node");
+      throw DomainError(std::format("Graph::Delete non-existent Node id={}", id));
     }
   }
   for (const RelationId id : rel_ids) {
     if (!HasRelation(id)) {
-      throw DomainError("Graph::Delete non-existent Relation");
+      throw DomainError(std::format("Graph::Delete non-existent Relation id={}", id));
     }
   }
 
@@ -304,7 +309,7 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
   // validate
   for (const NodeId id : node_ids) {
     if (id >= node_states_.size() || node_states_[id] != LifeState::Restorable) {
-      throw DomainError("Graph::Restore non-Restorable Node");
+      throw DomainError(std::format("Graph::Restore non-Restorable Node id={}", id));
     }
   }
   const auto available = [this, &node_ids](NodeId id) {
@@ -312,10 +317,12 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
   };
   for (const RelationId id : rel_ids) {
     if (id >= relation_states_.size() || relation_states_[id] != LifeState::Restorable) {
-      throw DomainError("Graph::Restore non-Restorable Relation");
+      throw DomainError(std::format("Graph::Restore non-Restorable Relation id={}", id));
     }
     if (!available(relations_[id].from) || !available(relations_[id].to)) {
-      throw DomainError("Graph::Restore Relation endpoint is not alive");
+      throw DomainError(
+          std::format("Graph::Restore Relation id={} endpoint is not alive (from={} to={})", id,
+                      relations_[id].from, relations_[id].to));
     }
   }
 

@@ -4,6 +4,7 @@
 #include "domain_error.hpp"
 
 #include <cstdint>
+#include <format>
 #include <stdexcept>
 #include <string>
 
@@ -20,7 +21,8 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
     case Shape::rounded_rect:
       return "rounded_rect";
     default:
-      throw std::logic_error("ToString unknown shape");
+      throw std::logic_error(
+          std::format("ToString unknown shape value {}", static_cast<int>(shape)));
   }
 }
 
@@ -34,7 +36,7 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
   if (shape == "rounded_rect") {
     return Shape::rounded_rect;
   }
-  throw DomainError("ParseShape unknown shape");
+  throw DomainError(std::format("ParseShape unknown shape '{}'", shape));
 }
 
 enum class Arrow : std::uint8_t { dashed, dotted, solid };
@@ -48,7 +50,8 @@ enum class Arrow : std::uint8_t { dashed, dotted, solid };
     case Arrow::solid:
       return "solid";
     default:
-      throw std::logic_error("ToString unknown arrow");
+      throw std::logic_error(
+          std::format("ToString unknown arrow value {}", static_cast<int>(arrow)));
   }
 }
 
@@ -62,7 +65,7 @@ enum class Arrow : std::uint8_t { dashed, dotted, solid };
   if (arrow == "dotted") {
     return Arrow::dotted;
   }
-  throw DomainError("ParseArrow unknown arrow");
+  throw DomainError(std::format("ParseArrow unknown arrow '{}'", arrow));
 }
 
 }  // namespace ravel

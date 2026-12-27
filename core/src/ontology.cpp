@@ -1,7 +1,7 @@
 #include "ontology.hpp"
 
 #include <algorithm>
-#include <ranges>
+#include <format>
 #include <stdexcept>
 #include <utility>
 
@@ -38,17 +38,23 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
 void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
                            std::string frame_color) {
   if (ontology_node_.contains(name)) {
-    throw DomainError("Ontology::AddNodeType name already exists");
+    throw DomainError(std::format("Ontology::AddNodeType name '{}' already exists", name));
   }
   if (!IsHexColor(color)) {
-    throw DomainError("Ontology::AddNodeType unknown color");
+    throw DomainError(std::format(
+        "Ontology::AddNodeType name='{}' invalid color '{}' (expected #RRGGBB)", name, color));
   }
   if (!IsHexColor(frame_color)) {
-    throw DomainError("Ontology::AddNodeType unknown frame_color");
+    throw DomainError(
+        std::format("Ontology::AddNodeType name='{}' invalid frame_color '{}' (expected #RRGGBB)",
+                    name, frame_color));
   }
-  for (const NodeType& type : ontology_node_ | std::views::as_const | std::views::values) {
+  for (const auto& [existing_name, type] : ontology_node_) {
     if (type.color == color && type.shape == shape && type.frame_color == frame_color) {
-      throw DomainError("Ontology::AddNodeType visually identical");
+      throw DomainError(std::format(
+          "Ontology::AddNodeType name='{}' visually identical to existing NodeType '{}' "
+          "(color='{}', shape='{}', frame_color='{}')",
+          name, existing_name, color, ToString(shape), frame_color));
     }
   }
 
@@ -59,14 +65,18 @@ void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
 void Ontology::AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                                bool transitive) {
   if (ontology_relation_.contains(name)) {
-    throw DomainError("Ontology::AddRelationType name already exists");
+    throw DomainError(std::format("Ontology::AddRelationType name '{}' already exists", name));
   }
   if (!IsHexColor(color)) {
-    throw DomainError("Ontology::AddRelationType non-valid color");
+    throw DomainError(std::format(
+        "Ontology::AddRelationType name='{}' invalid color '{}' (expected #RRGGBB)", name, color));
   }
-  for (const RelationType& type : ontology_relation_ | std::views::as_const | std::views::values) {
+  for (const auto& [existing_name, type] : ontology_relation_) {
     if (type.color == color && type.arrow == arrow && type.symmetric == symmetric) {
-      throw DomainError("Ontology::AddRelationType visually identical");
+      throw DomainError(std::format(
+          "Ontology::AddRelationType name='{}' visually identical to existing RelationType '{}' "
+          "(color='{}', arrow='{}', symmetric={})",
+          name, existing_name, color, ToString(arrow), symmetric));
     }
   }
 

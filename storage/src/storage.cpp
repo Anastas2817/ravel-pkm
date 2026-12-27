@@ -20,7 +20,8 @@ namespace {
 void CheckKnownKeys(const json& obj, std::initializer_list<std::string_view> allowed,
                     std::string_view context) {
   if (!obj.is_object()) {
-    throw std::runtime_error(std::format("JsonStorage::Load: {} must be object", context));
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: {} must be object, got {}", context, obj.type_name()));
   }
   for (const auto& item : obj.items()) {
     const std::string& key = item.key();
@@ -36,18 +37,21 @@ std::uint64_t ReadUnsignedField(const json& obj, const char* key, std::string_vi
   const json& value = obj.at(key);
   if (!value.is_number_unsigned()) {
     throw std::runtime_error(
-        std::format("JsonStorage::Load: {}.{} must be non-negative integer", context, key));
+        std::format("JsonStorage::Load: {}.{} must be non-negative integer, got {}", context, key,
+                    value.type_name()));
   }
   return value.get<std::uint64_t>();
 }
 
 NodeTypeSnapshots ParseNodeTypes(const json& arr) {
   if (!arr.is_array()) {
-    throw std::runtime_error("JsonStorage::Load: node_types must be array");
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: node_types must be array, got {}", arr.type_name()));
   }
   NodeTypeSnapshots result;
-  for (const json& el : arr) {
-    CheckKnownKeys(el, {"name", "color", "shape", "frame_color"}, "node_type");
+  for (std::size_t i = 0; i < arr.size(); ++i) {
+    const json& el = arr[i];
+    CheckKnownKeys(el, {"name", "color", "shape", "frame_color"}, std::format("node_types[{}]", i));
     const std::string name = el.at("name").get<std::string>();
     if (result.contains(name)) {
       throw std::runtime_error(std::format("JsonStorage::Load: repeated NodeType name '{}'", name));
@@ -61,11 +65,14 @@ NodeTypeSnapshots ParseNodeTypes(const json& arr) {
 
 RelationTypeSnapshots ParseRelationTypes(const json& arr) {
   if (!arr.is_array()) {
-    throw std::runtime_error("JsonStorage::Load: relation_types must be array");
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: relation_types must be array, got {}", arr.type_name()));
   }
   RelationTypeSnapshots result;
-  for (const json& el : arr) {
-    CheckKnownKeys(el, {"name", "color", "arrow", "symmetric", "transitive"}, "relation_type");
+  for (std::size_t i = 0; i < arr.size(); ++i) {
+    const json& el = arr[i];
+    CheckKnownKeys(el, {"name", "color", "arrow", "symmetric", "transitive"},
+                   std::format("relation_types[{}]", i));
     const std::string name = el.at("name").get<std::string>();
     if (result.contains(name)) {
       throw std::runtime_error(
@@ -78,60 +85,72 @@ RelationTypeSnapshots ParseRelationTypes(const json& arr) {
   return result;
 }
 
-Position ParsePosition(const json& obj) {
-  CheckKnownKeys(obj, {"x", "y"}, "position");
+Position ParsePosition(const json& obj, std::string_view context) {
+  CheckKnownKeys(obj, {"x", "y"}, context);
   return Position(obj.at("x").get<double>(), obj.at("y").get<double>());
 }
 
 std::vector<NodeSnapshot> ParseNodes(const json& arr) {
   if (!arr.is_array()) {
-    throw std::runtime_error("JsonStorage::Load: nodes must be array");
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: nodes must be array, got {}", arr.type_name()));
   }
   std::vector<NodeSnapshot> result;
   result.reserve(arr.size());
-  for (const json& el : arr) {
-    CheckKnownKeys(el, {"id", "title", "type", "description", "size", "position"}, "node");
-    result.push_back(NodeSnapshot{
-        static_cast<NodeId>(ReadUnsignedField(el, "id", "node")), el.at("title").get<std::string>(),
-        el.at("type").get<std::string>(), el.value("description", std::string{}),
-        el.value("size", 1.0), ParsePosition(el.at("position"))});
+  for (std::size_t i = 0; i < arr.size(); ++i) {
+    const json& el = arr[i];
+    const std::string context = std::format("nodes[{}]", i);
+    CheckKnownKeys(el, {"id", "title", "type", "description", "size", "position"}, context);
+    result.push_back(NodeSnapshot{static_cast<NodeId>(ReadUnsignedField(el, "id", context)),
+                                  el.at("title").get<std::string>(),
+                                  el.at("type").get<std::string>(),
+                                  el.value("description", std::string{}), el.value("size", 1.0),
+                                  ParsePosition(el.at("position"), context + ".position")});
   }
   return result;
 }
 
 std::vector<RelationSnapshot> ParseRelations(const json& arr) {
   if (!arr.is_array()) {
-    throw std::runtime_error("JsonStorage::Load: relations must be array");
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: relations must be array, got {}", arr.type_name()));
   }
   std::vector<RelationSnapshot> result;
   result.reserve(arr.size());
-  for (const json& el : arr) {
-    CheckKnownKeys(el, {"id", "from", "to", "type", "description"}, "relation");
-    result.push_back(
-        RelationSnapshot{static_cast<RelationId>(ReadUnsignedField(el, "id", "relation")),
-                         static_cast<NodeId>(ReadUnsignedField(el, "from", "relation")),
-                         static_cast<NodeId>(ReadUnsignedField(el, "to", "relation")),
-                         el.at("type").get<std::string>(), el.value("description", std::string{})});
+  for (std::size_t i = 0; i < arr.size(); ++i) {
+    const json& el = arr[i];
+    const std::string context = std::format("relations[{}]", i);
+    CheckKnownKeys(el, {"id", "from", "to", "type", "description"}, context);
+    result.push_back(RelationSnapshot{static_cast<RelationId>(ReadUnsignedField(el, "id", context)),
+                                      static_cast<NodeId>(ReadUnsignedField(el, "from", context)),
+                                      static_cast<NodeId>(ReadUnsignedField(el, "to", context)),
+                                      el.at("type").get<std::string>(),
+                                      el.value("description", std::string{})});
   }
   return result;
 }
 
 std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value) {
   if (!value.is_array()) {
-    throw std::runtime_error("JsonStorage::Load: allowed_cycles must be array");
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: allowed_cycles must be array, got {}", value.type_name()));
   }
   std::vector<std::vector<RelationId>> allowed_cycles;
   allowed_cycles.reserve(value.size());
-  for (const json& el : value) {
+  for (std::size_t i = 0; i < value.size(); ++i) {
+    const json& el = value[i];
     if (!el.is_array()) {
-      throw std::runtime_error("JsonStorage::Load: allowed_cycles el must be array");
+      throw std::runtime_error(std::format(
+          "JsonStorage::Load: allowed_cycles[{}] must be array, got {}", i, el.type_name()));
     }
     std::vector<RelationId> cycle;
     cycle.reserve(el.size());
-    for (const json& item : el) {
+    for (std::size_t j = 0; j < el.size(); ++j) {
+      const json& item = el[j];
       if (!item.is_number_unsigned()) {
-        throw std::runtime_error(
-            "JsonStorage::Load: RelationId in allowed_cycles must be non-negative integer");
+        throw std::runtime_error(std::format(
+            "JsonStorage::Load: allowed_cycles[{}][{}] must be non-negative integer, got {}", i, j,
+            item.type_name()));
       }
       cycle.push_back(item.get<RelationId>());
     }
@@ -242,8 +261,9 @@ FileDoc JsonStorage::Load(std::istream& in) {
         "root");
     const auto& fv = j.at("format_version");
     if (!fv.is_number_unsigned() || fv != kFormatVersion) {
-      throw std::runtime_error(
-          std::format("JsonStorage::Load: wrong format_version (expected {})", kFormatVersion));
+      const std::string actual = fv.is_number() ? fv.dump() : fv.type_name();
+      throw std::runtime_error(std::format(
+          "JsonStorage::Load: wrong format_version (expected {}, got {})", kFormatVersion, actual));
     }
 
     GraphSnapshot g;

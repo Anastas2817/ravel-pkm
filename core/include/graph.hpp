@@ -7,6 +7,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -95,14 +96,14 @@ class Graph {
   /// @throws DomainError if the node is not alive.
   [[nodiscard]] Node GetNode(NodeId id) const {
     if (!HasNode(id)) {
-      throw DomainError("Graph::GetNode non-existent Node");
+      throw DomainError(std::format("Graph::GetNode non-existent Node id={}", id));
     }
     return nodes_[id];
   }
   /// @throws DomainError if the node is not alive.
   [[nodiscard]] Position GetPosition(NodeId id) const {
     if (!HasNode(id)) {
-      throw DomainError("Graph::GetPosition non-existent Node");
+      throw DomainError(std::format("Graph::GetPosition non-existent Node id={}", id));
     }
     return positions_[id];
   }
@@ -129,7 +130,7 @@ class Graph {
   /// @throws DomainError if the relation is not alive.
   [[nodiscard]] Relation GetRelation(RelationId id) const {
     if (!HasRelation(id)) {
-      throw DomainError("Graph::GetRelation non-existent Relation");
+      throw DomainError(std::format("Graph::GetRelation non-existent Relation id={}", id));
     }
     return relations_[id];
   }
