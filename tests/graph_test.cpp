@@ -535,7 +535,7 @@ TEST(GraphFromSnapshot, RepeatedIdRelation) {
 TEST(GraphForEachLive, TryIterate) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  src.AddRelationType("boils_down_to", "#000000", ravel::Arrow::solid, false, true);
+  src.AddRelationType("boils_down_to", "#3ba895", ravel::Arrow::solid, false, true);
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
@@ -604,7 +604,7 @@ TEST(GraphForEachLive, TryIterate) {
 TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  src.AddRelationType("boils_down_to", "#000000", ravel::Arrow::solid, false, true);
+  src.AddRelationType("boils_down_to", "#3ba895", ravel::Arrow::solid, false, true);
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
@@ -628,7 +628,7 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   NodeId right_next_id_relation = src.next_id_relation();
   ravel::NodeTypeSnapshots right_ontology_node{{"model", {"#4a90d9", "rect", "#000000"}}};
   ravel::RelationTypeSnapshots right_ontology_relation{
-      {"boils_down_to", {"#000000", "solid", false, true}},
+      {"boils_down_to", {"#3ba895", "solid", false, true}},
       {"has_special_case", {"#000000", "solid", false, true}}};
   std::vector<Node> right_nodes;
   std::vector<std::optional<ravel::Position>> right_positions;
@@ -712,7 +712,7 @@ TEST(GraphDelete, MixedSelectionOneGesture) {
   // каскадом: бросок исключения здесь недопустим.
   Graph g;
   g.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  g.AddRelationType("generalizes", "#000000", ravel::Arrow::solid, false, true);
+  g.AddRelationType("generalizes", "#3ba895", ravel::Arrow::solid, false, true);
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId a = g.AddNode("Числовой ряд", "model");
   const NodeId b = g.AddNode("Функциональный ряд", "model");
@@ -738,7 +738,7 @@ TEST(GraphDelete, ReturnedIdsDriveFullUndo) {
   // восстанавливают выделение целиком за один шаг.
   Graph g;
   g.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  g.AddRelationType("generalizes", "#000000", ravel::Arrow::solid, false, true);
+  g.AddRelationType("generalizes", "#3ba895", ravel::Arrow::solid, false, true);
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId a = g.AddNode("Числовой ряд", "model");
   const NodeId b = g.AddNode("Функциональный ряд", "model");
@@ -872,7 +872,7 @@ TEST(GraphFromSnapshot, UnsortedOrderAccepted) {
 TEST(GraphRestoreNodes, ToResurrectNodes) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  src.AddRelationType("boils_down_to", "#000000", ravel::Arrow::solid, false, true);
+  src.AddRelationType("boils_down_to", "#3ba895", ravel::Arrow::solid, false, true);
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
@@ -904,7 +904,7 @@ TEST(GraphRestoreNodes, ToResurrectNodes) {
 TEST(GraphRestoreNodes, ToResurrectRelations) {
   Graph src;
   src.AddRelationType("has_special_case", "#000000", ravel::Arrow::solid, false, true);
-  src.AddRelationType("boils_down_to", "#000000", ravel::Arrow::solid, false, true);
+  src.AddRelationType("boils_down_to", "#3ba895", ravel::Arrow::solid, false, true);
   src.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId node1 = src.AddNode("Числовой ряд", "model");
   NodeId node2 = src.AddNode("Функциональный ряд", "model");
@@ -1123,9 +1123,27 @@ TEST(GraphValidation, DuplicateOntologyTypesThrow) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
-  EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566"), ravel::DomainError);
-  EXPECT_THROW(g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true),
+  // Same name with a DIFFERENT visual style still fails on key uniqueness.
+  EXPECT_THROW(g.AddNodeType("nt", "#112234", ravel::Shape::rect, "#445566"), ravel::DomainError);
+  EXPECT_THROW(g.AddRelationType("rt", "#112234", ravel::Arrow::solid, false, true),
                ravel::DomainError);
+}
+
+TEST(GraphValidation, VisuallyIdenticalOntologyTypesThrow) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+
+  // Same visual style under a new name is rejected for both dictionaries.
+  EXPECT_THROW(g.AddNodeType("nt2", "#112233", ravel::Shape::rect, "#445566"), ravel::DomainError);
+  // symmetric/transitive flags do not affect appearance, so this pair is still a duplicate.
+  EXPECT_THROW(g.AddRelationType("rt2", "#112233", ravel::Arrow::solid, true, false),
+               ravel::DomainError);
+
+  // Changing any visual parameter (including frame_color) makes the type allowed.
+  EXPECT_NO_THROW(g.AddNodeType("nt3", "#112233", ravel::Shape::rect, "#445567"));
+  EXPECT_NO_THROW(g.AddNodeType("nt4", "#112233", ravel::Shape::oval, "#445566"));
+  EXPECT_NO_THROW(g.AddRelationType("rt3", "#112233", ravel::Arrow::dashed, false, true));
 }
 
 TEST(GraphValidation, NodeTypeFieldsArePublic) {

@@ -1,6 +1,7 @@
 #include "ontology.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -49,7 +50,7 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
 void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
                            std::string frame_color) {
   if (ontology_node_.contains(name)) {
-    throw DomainError("Ontology::AddNodeType NodeType already exists");
+    throw DomainError("Ontology::AddNodeType name already exists");
   }
   if (!IsHexColor(color)) {
     throw DomainError("Ontology::AddNodeType unknown color");
@@ -57,6 +58,12 @@ void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
   if (!IsHexColor(frame_color)) {
     throw DomainError("Ontology::AddNodeType unknown frame_color");
   }
+  for (const NodeType& type : ontology_node_ | std::views::as_const | std::views::values) {
+    if (type.color == color && type.shape == shape && type.frame_color == frame_color) {
+      throw DomainError("Ontology::AddNodeType visually identical");
+    }
+  }
+
   ontology_node_.try_emplace(std::move(name),
                              NodeType(std::move(color), shape, std::move(frame_color)));
 }
@@ -64,11 +71,17 @@ void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
 void Ontology::AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                                bool transitive) {
   if (ontology_relation_.contains(name)) {
-    throw DomainError("Ontology::AddRelationType RelationType already exists");
+    throw DomainError("Ontology::AddRelationType name already exists");
   }
   if (!IsHexColor(color)) {
     throw DomainError("Ontology::AddRelationType non-valid color");
   }
+  for (const RelationType& type : ontology_relation_ | std::views::as_const | std::views::values) {
+    if (type.color == color && type.arrow == arrow) {
+      throw DomainError("Ontology::AddRelationType visually identical");
+    }
+  }
+
   ontology_relation_.try_emplace(std::move(name),
                                  RelationType(std::move(color), arrow, symmetric, transitive));
 }
