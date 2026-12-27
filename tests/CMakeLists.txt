@@ -65,17 +65,23 @@ if(RAVEL_BUILD_UI AND TARGET ravel)
             "${CMAKE_SOURCE_DIR}/ui/src/add_node_type_dialog.cpp"
             "${CMAKE_SOURCE_DIR}/ui/src/add_relation_dialog.cpp"
             "${CMAKE_SOURCE_DIR}/ui/src/canvas_view.cpp"
+            "${CMAKE_SOURCE_DIR}/ui/src/firefly.cpp"
             "${CMAKE_SOURCE_DIR}/ui/src/node_item.cpp"
+            "${CMAKE_SOURCE_DIR}/ui/src/open_node_dialog.cpp"
+            "${CMAKE_SOURCE_DIR}/ui/src/open_relation_dialog.cpp"
             "${CMAKE_SOURCE_DIR}/ui/src/relation_item.cpp"
             "${CMAKE_SOURCE_DIR}/ui/include/add_node_dialog.hpp"
             "${CMAKE_SOURCE_DIR}/ui/include/add_node_type_dialog.hpp"
             "${CMAKE_SOURCE_DIR}/ui/include/add_relation_dialog.hpp"
             "${CMAKE_SOURCE_DIR}/ui/include/canvas_view.hpp"
+            "${CMAKE_SOURCE_DIR}/ui/include/firefly.hpp"
             "${CMAKE_SOURCE_DIR}/ui/include/node_item.hpp"
+            "${CMAKE_SOURCE_DIR}/ui/include/open_node_dialog.hpp"
+            "${CMAKE_SOURCE_DIR}/ui/include/open_relation_dialog.hpp"
             "${CMAKE_SOURCE_DIR}/ui/include/relation_item.hpp")
         set_target_properties(ravel_ui_tests PROPERTIES AUTOMOC ON)
         target_include_directories(ravel_ui_tests PRIVATE "${CMAKE_SOURCE_DIR}/ui/include")
-        target_link_libraries(ravel_ui_tests PRIVATE Qt6::Test Qt6::Widgets ravel::core)
+        target_link_libraries(ravel_ui_tests PRIVATE Qt6::Test Qt6::Widgets ravel::app ravel::core)
 
         add_test(NAME ui COMMAND ravel_ui_tests)
         set_tests_properties(ui PROPERTIES
