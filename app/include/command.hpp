@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -77,9 +78,9 @@ struct AddRelationCmd {
 };
 
 struct DeleteCmd {
-  std::vector<ravel::NodeId> node_ids;
-  std::vector<ravel::RelationId> rel_ids;
-  std::vector<ravel::RelationId> deleted_relations;  // captured by Do()
+  std::set<ravel::NodeId> node_ids;
+  std::set<ravel::RelationId> rel_ids;
+  std::set<ravel::RelationId> deleted_relations;  // captured by Do()
   CommandResult Do(ravel::Graph& g) {
     deleted_relations = g.Delete(node_ids, rel_ids);
     return {};

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
 
 namespace ravel::ui {
 
@@ -400,13 +401,13 @@ void MainWindow::OnNodeDragged(std::uint64_t id, const QPointF& /*new_pos*/) {
 }
 
 void MainWindow::OnDeleteSelected() {
-  std::vector<ravel::NodeId> node_ids;
-  std::vector<ravel::RelationId> rel_ids;
+  std::set<ravel::NodeId> node_ids;
+  std::set<ravel::RelationId> rel_ids;
   for (QGraphicsItem* item : scene_->selectedItems()) {
     if (auto* node = dynamic_cast<NodeItem*>(item)) {
-      node_ids.push_back(node->id());
+      node_ids.insert(node->id());
     } else if (auto* rel = dynamic_cast<RelationItem*>(item)) {
-      rel_ids.push_back(rel->id());
+      rel_ids.insert(rel->id());
     }
   }
   if (node_ids.empty() && rel_ids.empty()) {

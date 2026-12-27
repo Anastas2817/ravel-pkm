@@ -14,9 +14,9 @@ class Graph {
   +ChangeNode / ChangeRelation
   +MoveNode
   +HasNode / GetNode / HasRelation / GetRelation
-  +Delete(node_ids, rel_ids) : vector<RelationId>
-  +DeleteNodes / DeleteRelations (делегаты Delete)
-  +RestoreNodes / RestoreRelations
+  +Delete(node_ids, rel_ids) : set<RelationId>
+  +DeleteNodes / DeleteRelations (делегаты Delete, set)
+  +Restore(node_ids, rel_ids) / RestoreNodes / RestoreRelations
   +GetPosition
   +ontology_node() / ontology_relation() : словари
   +ForEachLiveNode / ForEachLiveRelation

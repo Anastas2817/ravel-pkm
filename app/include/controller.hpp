@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -63,7 +64,7 @@ class Controller {
                         double size = 1, std::optional<ravel::Position> position = std::nullopt);
   CommandResult AddRelation(ravel::NodeId from, ravel::NodeId to, std::string type,
                             std::string description = "");
-  CommandResult Delete(std::vector<ravel::NodeId> nodes, std::vector<ravel::RelationId> rels);
+  CommandResult Delete(std::set<ravel::NodeId> nodes, std::set<ravel::RelationId> rels);
   CommandResult Undo();
   CommandResult Redo();
   CommandResult MoveNode(ravel::NodeId id, ravel::Position to);

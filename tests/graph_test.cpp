@@ -721,7 +721,7 @@ TEST(GraphDelete, MixedSelectionOneGesture) {
   const RelationId untouched = g.AddRelation(b, c, "has_special_case");
   const RelationId standalone = g.AddRelation(a, c, "generalizes");
 
-  const std::vector<RelationId> deleted = g.Delete({a}, {cascade, standalone});
+  const std::set<RelationId> deleted = g.Delete({a}, {cascade, standalone});
 
   EXPECT_FALSE(g.HasNode(a));
   EXPECT_TRUE(g.HasNode(b) && g.HasNode(c));
@@ -747,7 +747,7 @@ TEST(GraphDelete, ReturnedIdsDriveFullUndo) {
   const RelationId untouched = g.AddRelation(b, c, "has_special_case");
   const RelationId standalone = g.AddRelation(a, c, "generalizes");
 
-  const std::vector<RelationId> deleted = g.Delete({a}, {cascade, standalone});
+  const std::set<RelationId> deleted = g.Delete({a}, {cascade, standalone});
   g.RestoreNodes({a});
   g.RestoreRelations(deleted);
 
@@ -1021,11 +1021,11 @@ TEST(GraphRestore, UnifiedRestoreRestoresBatchWithoutManualOrder) {
   [[maybe_unused]] const RelationId r = g.AddRelation(a, b, "is_a");
   const Graph before = g;
 
-  const std::vector<RelationId> deleted_rels = g.Delete({a, b}, {});
+  const std::set<RelationId> deleted_rels = g.Delete({a, b}, {});
   ASSERT_FALSE(g.HasNode(a));
   ASSERT_FALSE(g.HasRelation(r));
 
-  g.Restore({b, a, b}, deleted_rels);  // duplicates accepted; nodes restored internally first
+  g.Restore({b, a, b}, deleted_rels);  // std::set removes duplicates; nodes restored first
   EXPECT_TRUE(g.SessionEqual(before));
 }
 

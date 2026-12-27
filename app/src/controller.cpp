@@ -94,8 +94,7 @@ CommandResult Controller::AddRelation(ravel::NodeId from, ravel::NodeId to, std:
   return s_.chronicle.Execute(cmd, s_.g);
 }
 
-CommandResult Controller::Delete(std::vector<ravel::NodeId> nodes,
-                                 std::vector<ravel::RelationId> rels) {
+CommandResult Controller::Delete(std::set<ravel::NodeId> nodes, std::set<ravel::RelationId> rels) {
   const ravel::app::DeleteCmd cmd{std::move(nodes), std::move(rels), {}};
   return s_.chronicle.Execute(cmd, s_.g);
 }

@@ -117,29 +117,27 @@ class Graph {
   /// @throws DomainError if the node is dead or the position is non-finite.
   std::optional<Position> MoveNode(NodeId id, Position pos);
 
-  /// Deletes a selection as one undo step, including relations incident to deleted nodes.
-  /// Duplicate ids are accepted; ids already dead are rejected.
-  /// @return All deleted relation ids, both explicit and cascaded.
-  /// @throws DomainError if any requested entity is already dead.
-  std::vector<RelationId> Delete(const std::vector<NodeId>& node_ids,
-                                 const std::vector<RelationId>& rel_ids);
-  std::vector<RelationId> DeleteNodes(const std::vector<NodeId>& ids) {
+  /// Deletes a set of nodes and relations as one undo step, including incident relations.
+  /// @return All deleted relation ids as a set, both explicit and cascaded.
+  /// @throws DomainError if any requested entity is dead or unknown; nothing is deleted then.
+  std::set<RelationId> Delete(const std::set<NodeId>& node_ids,
+                              const std::set<RelationId>& rel_ids);
+  std::set<RelationId> DeleteNodes(const std::set<NodeId>& ids) {
     return Delete(ids, {});
   }
-  void DeleteRelations(const std::vector<RelationId>& ids) {
+  void DeleteRelations(const std::set<RelationId>& ids) {
     (void)Delete({}, ids);
   }
 
   /// Restores soft-deleted nodes and relations as one undo step; restores nodes before relations.
-  /// Duplicate ids are accepted; every id must be Restorable.
-  /// A relation endpoint must already be alive or listed in node_ids.
+  /// Every id must be Restorable; a relation endpoint must already be alive or listed in node_ids.
   /// @throws DomainError if any id or relation endpoint violates these rules; nothing is restored
   /// then.
-  void Restore(const std::vector<NodeId>& node_ids, const std::vector<RelationId>& rel_ids);
-  void RestoreNodes(const std::vector<NodeId>& ids) {
+  void Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>& rel_ids);
+  void RestoreNodes(const std::set<NodeId>& ids) {
     Restore(ids, {});
   }
-  void RestoreRelations(const std::vector<RelationId>& ids) {
+  void RestoreRelations(const std::set<RelationId>& ids) {
     Restore({}, ids);
   }
 

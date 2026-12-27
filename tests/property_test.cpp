@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -171,11 +172,11 @@ void RunFuzz(std::uint32_t seed) {
       if (live.empty()) {
         continue;
       }
-      std::vector<ravel::NodeId> victims;
+      std::set<ravel::NodeId> victims;
       const std::size_t count = 1 + rng.Below(3);
       for (std::size_t k = 0; k < count && !live.empty(); ++k) {
         const std::size_t index = rng.Below(live.size());
-        victims.push_back(live[index]);
+        victims.insert(live[index]);
         live.erase(live.begin() + static_cast<std::ptrdiff_t>(index));
       }
       ravel::app::DeleteCmd cmd{victims, {}, {}};
@@ -186,11 +187,11 @@ void RunFuzz(std::uint32_t seed) {
       if (live.empty()) {
         continue;
       }
-      std::vector<ravel::RelationId> victims;
+      std::set<ravel::RelationId> victims;
       const std::size_t count = 1 + rng.Below(3);
       for (std::size_t k = 0; k < count && !live.empty(); ++k) {
         const std::size_t index = rng.Below(live.size());
-        victims.push_back(live[index]);
+        victims.insert(live[index]);
         live.erase(live.begin() + static_cast<std::ptrdiff_t>(index));
       }
       ravel::app::DeleteCmd cmd{{}, victims, {}};
@@ -285,12 +286,12 @@ bool operator==(const ControllerState& a, const ControllerState& b) {
 }
 
 template <typename Id>
-std::vector<Id> RandomVictims(std::vector<Id> live, Rng& rng) {
-  std::vector<Id> victims;
+std::set<Id> RandomVictims(std::vector<Id> live, Rng& rng) {
+  std::set<Id> victims;
   const std::size_t count = 1 + rng.Below(3);
   for (std::size_t k = 0; k < count && !live.empty(); ++k) {
     const std::size_t index = rng.Below(live.size());
-    victims.push_back(live[index]);
+    victims.insert(live[index]);
     live.erase(live.begin() + static_cast<std::ptrdiff_t>(index));
   }
   return victims;
@@ -371,8 +372,8 @@ void RunControllerFuzz(std::uint32_t seed) {
         continue;
       }
       result = c.Delete(
-          nodes.empty() ? std::vector<ravel::NodeId>{} : RandomVictims(nodes, rng),
-          relations.empty() ? std::vector<ravel::RelationId>{} : RandomVictims(relations, rng));
+          nodes.empty() ? std::set<ravel::NodeId>{} : RandomVictims(nodes, rng),
+          relations.empty() ? std::set<ravel::RelationId>{} : RandomVictims(relations, rng));
     } else if (dice < 80) {
       const auto nodes = LiveNodeIds(c);
       if (nodes.empty()) {
