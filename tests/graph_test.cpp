@@ -485,7 +485,7 @@ TEST(GraphForEachLive, TryIterate) {
   EXPECT_EQ(live_relation_ids, expected_live_relation_id);
 
   const NodeId search_for_id = 3;
-  Node search_for(0, "", "");
+  Node search_for{};
   src.ForEachLiveNode([&search_for_id, &search_for](const Node& node) {
     if (search_for_id == node.id) {
       search_for = node;
@@ -499,7 +499,7 @@ TEST(GraphForEachLive, TryIterate) {
   EXPECT_EQ(search_for.type, "model");
 
   const RelationId search_for_id_r = 3;
-  Relation search_for_r(0, 0, 0, "");
+  Relation search_for_r{};
   src.ForEachLiveRelation([&search_for_id_r, &search_for_r](const Relation& relation) {
     if (search_for_id_r == relation.id) {
       search_for_r = relation;
