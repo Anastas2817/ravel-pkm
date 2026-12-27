@@ -24,25 +24,13 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
   Ontology o;
   try {
     for (const auto& [name, type] : ontology_node) {
-      if (!IsHexColor(type.color) || !IsHexColor(type.frame_color)) {
-        throw std::runtime_error("Ontology::FromSnapshot invalid node type color");
-      }
-      o.ontology_node_.try_emplace(name,
-                                   NodeType{type.color, ParseShape(type.shape), type.frame_color});
+      o.AddNodeType(name, type.color, ParseShape(type.shape), type.frame_color);
     }
-  } catch (const DomainError&) {
-    throw std::runtime_error("Ontology::FromSnapshot invalid node type shape");
-  }
-  try {
     for (const auto& [name, type] : ontology_relation) {
-      if (!IsHexColor(type.color)) {
-        throw std::runtime_error("Ontology::FromSnapshot invalid relation type color");
-      }
-      o.ontology_relation_.try_emplace(
-          name, RelationType{type.color, ParseArrow(type.arrow), type.symmetric, type.transitive});
+      o.AddRelationType(name, type.color, ParseArrow(type.arrow), type.symmetric, type.transitive);
     }
-  } catch (const DomainError&) {
-    throw std::runtime_error("Ontology::FromSnapshot invalid relation type arrow");
+  } catch (const DomainError& e) {
+    throw std::runtime_error("Ontology::FromSnapshot: " + std::string(e.what()));
   }
   return o;
 }
@@ -77,7 +65,7 @@ void Ontology::AddRelationType(std::string name, std::string color, Arrow arrow,
     throw DomainError("Ontology::AddRelationType non-valid color");
   }
   for (const RelationType& type : ontology_relation_ | std::views::as_const | std::views::values) {
-    if (type.color == color && type.arrow == arrow) {
+    if (type.color == color && type.arrow == arrow && type.symmetric == symmetric) {
       throw DomainError("Ontology::AddRelationType visually identical");
     }
   }

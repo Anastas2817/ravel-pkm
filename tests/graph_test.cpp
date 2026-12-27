@@ -1136,14 +1136,15 @@ TEST(GraphValidation, VisuallyIdenticalOntologyTypesThrow) {
 
   // Same visual style under a new name is rejected for both dictionaries.
   EXPECT_THROW(g.AddNodeType("nt2", "#112233", ravel::Shape::rect, "#445566"), ravel::DomainError);
-  // symmetric/transitive flags do not affect appearance, so this pair is still a duplicate.
-  EXPECT_THROW(g.AddRelationType("rt2", "#112233", ravel::Arrow::solid, true, false),
+  // transitive does not affect appearance: same color/arrow/symmetric still fails.
+  EXPECT_THROW(g.AddRelationType("rt2", "#112233", ravel::Arrow::solid, false, false),
                ravel::DomainError);
 
-  // Changing any visual parameter (including frame_color) makes the type allowed.
+  // Changing any visual parameter (frame_color, shape, symmetric) makes the type allowed.
   EXPECT_NO_THROW(g.AddNodeType("nt3", "#112233", ravel::Shape::rect, "#445567"));
   EXPECT_NO_THROW(g.AddNodeType("nt4", "#112233", ravel::Shape::oval, "#445566"));
   EXPECT_NO_THROW(g.AddRelationType("rt3", "#112233", ravel::Arrow::dashed, false, true));
+  EXPECT_NO_THROW(g.AddRelationType("rt4", "#112233", ravel::Arrow::solid, true, true));
 }
 
 TEST(GraphValidation, NodeTypeFieldsArePublic) {
@@ -1204,6 +1205,25 @@ TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsThrow) {
 
   src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "invalid", "#445566"};
   EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+}
+
+TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesThrow) {
+  GraphSnapshot nodes_src;
+  nodes_src.ontology_node.emplace("a", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"});
+  nodes_src.ontology_node.emplace("b", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"});
+  EXPECT_THROW(Graph::FromSnapshot(nodes_src), std::runtime_error);
+
+  GraphSnapshot rel_src;
+  rel_src.ontology_relation.emplace("r1",
+                                    ravel::RelationTypeSnapshot{"#112233", "solid", true, false});
+  // Same color/arrow/symmetric, differs only in transitive -> still visually identical.
+  rel_src.ontology_relation.emplace("r2",
+                                    ravel::RelationTypeSnapshot{"#112233", "solid", true, true});
+  EXPECT_THROW(Graph::FromSnapshot(rel_src), std::runtime_error);
+
+  // Differing symmetric flag makes relation types visually distinct and loadable.
+  rel_src.ontology_relation["r2"].symmetric = false;
+  EXPECT_NO_THROW(Graph::FromSnapshot(rel_src));
 }
 
 TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
