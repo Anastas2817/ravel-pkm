@@ -353,17 +353,11 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
 
 namespace {
 
-void ValidateSnapshotStructure(const GraphSnapshot& src) {
-  if (src.nodes.size() != src.positions.size()) {
-    throw std::runtime_error("Graph::FromSnapshot positions size != nodes size");
-  }
-}
-
 using LiveNodeIds = std::unordered_set<NodeId>;
 
 LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src, std::uint64_t max_entities) {
   LiveNodeIds alive_nodes;
-  for (const Node& node : src.nodes) {
+  for (const NodeSnapshot& node : src.nodes) {
     if (!src.ontology_node.contains(node.type)) {
       throw std::runtime_error("Graph::FromSnapshot node with non-existent type");
     }
@@ -376,6 +370,9 @@ LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src, std::uint64_t max_en
     if (!IsPositiveFinite(node.size)) {
       throw std::runtime_error("Graph::FromSnapshot node with non-positive/nan/inf size");
     }
+    if (!std::isfinite(node.position.x) || !std::isfinite(node.position.y)) {
+      throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
+    }
   }
   return alive_nodes;
 }
@@ -383,7 +380,7 @@ LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src, std::uint64_t max_en
 void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& alive_nodes,
                                std::uint64_t max_entities) {
   std::unordered_set<RelationId> alive_relations;
-  for (const Relation& relation : src.relations) {
+  for (const RelationSnapshot& relation : src.relations) {
     if (!src.ontology_relation.contains(relation.type)) {
       throw std::runtime_error("Graph::FromSnapshot relation with non-existent type");
     }
@@ -402,14 +399,6 @@ void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& aliv
   }
 }
 
-void ValidateSnapshotPositions(const GraphSnapshot& src) {
-  for (const Position& pos : src.positions) {
-    if (!std::isfinite(pos.x) || !std::isfinite(pos.y)) {
-      throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
-    }
-  }
-}
-
 template <typename T>
 NodeId SlotsNeeded(const std::vector<T>& items) {
   NodeId slots = 0;
@@ -423,10 +412,8 @@ NodeId SlotsNeeded(const std::vector<T>& items) {
 
 Graph Graph::FromSnapshot(const GraphSnapshot& src) {
   // validate (also runs for a types-only snapshot)
-  ValidateSnapshotStructure(src);
   const LiveNodeIds alive_nodes = ValidateSnapshotNodes(src, kMaxEntities);
   ValidateSnapshotRelations(src, alive_nodes, kMaxEntities);
-  ValidateSnapshotPositions(src);
 
   // apply; slot count is max live id + 1, historical gaps stay Dead (ADR-002).
   Graph g;
@@ -436,18 +423,18 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
   g.nodes_ = std::vector<Node>(node_slots, Node(0, "", "", "", 1.0));
   g.positions_ = std::vector<Position>(node_slots, Position{0.0, 0.0});
   g.node_states_ = std::vector<LifeState>(node_slots, LifeState::Dead);
-  for (std::size_t i = 0; i < src.nodes.size(); ++i) {
-    const Node& node = src.nodes[i];
-    g.nodes_[node.id] = node;
-    g.positions_[node.id] = src.positions[i];
+  for (const NodeSnapshot& node : src.nodes) {
+    g.nodes_[node.id] = Node{node.id, node.title, node.type, node.description, node.size};
+    g.positions_[node.id] = node.position;
     g.node_states_[node.id] = LifeState::Alive;
   }
 
   const RelationId rel_slots = SlotsNeeded(src.relations);
   g.relations_ = std::vector<Relation>(rel_slots, Relation(0, 0, 0, "", ""));
   g.relation_states_ = std::vector<LifeState>(rel_slots, LifeState::Dead);
-  for (const Relation& relation : src.relations) {
-    g.relations_[relation.id] = relation;
+  for (const RelationSnapshot& relation : src.relations) {
+    g.relations_[relation.id] =
+        Relation{relation.id, relation.from, relation.to, relation.type, relation.description};
     g.relation_states_[relation.id] = LifeState::Alive;
     g.access_[relation.from].push_back(relation.id);
     if (relation.to != relation.from) {
@@ -472,15 +459,18 @@ GraphSnapshot Graph::ToSnapshot() const {
   const NodeId node_slots = NodeSlotCount();
   for (NodeId i = 0; i < node_slots; ++i) {
     if (node_states_[i] == LifeState::Alive) {
-      dest.nodes.push_back(nodes_[i]);
-      dest.positions.push_back(positions_[i]);
+      const Node& node = nodes_[i];
+      dest.nodes.push_back(
+          NodeSnapshot{node.id, node.title, node.type, node.description, node.size, positions_[i]});
     }
   }
 
   const RelationId rel_slots = RelationSlotCount();
   for (RelationId i = 0; i < rel_slots; ++i) {
     if (relation_states_[i] == LifeState::Alive) {
-      dest.relations.push_back(relations_[i]);
+      const Relation& relation = relations_[i];
+      dest.relations.push_back(RelationSnapshot{relation.id, relation.from, relation.to,
+                                                relation.type, relation.description});
     }
   }
 

@@ -76,6 +76,10 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
     if (node.size != 1) {
       obj["size"] = node.size;
     }
+    json pos;
+    pos["x"] = node.position.x;
+    pos["y"] = node.position.y;
+    obj["position"] = pos;
     j["nodes"].push_back(obj);
   }
 
@@ -90,14 +94,6 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
       obj["description"] = relation.description;
     }
     j["relations"].push_back(obj);
-  }
-
-  j["positions"] = json::array();
-  for (const auto& pos : g.positions) {
-    json obj;
-    obj["x"] = pos.x;
-    obj["y"] = pos.y;
-    j["positions"].push_back(obj);
   }
 
   j["allowed_cycles"] = json::array();
@@ -143,21 +139,20 @@ FileDoc JsonStorage::Load(std::istream& in) {
                                el.at("symmetric").get<bool>(), el.at("transitive").get<bool>()));
     }
     for (const json& el : j.at("nodes")) {
-      g.nodes.push_back(Node(el.at("id").get<NodeId>(), el.at("title").get<std::string>(),
-                             el.at("type").get<std::string>(),
-                             el.value("description", std::string{}), el.value("size", 1.0)));
+      const json& pos_json = el.at("position");
+      if (!pos_json.is_object()) {
+        throw std::runtime_error("JsonStorage::Load: node position must be an object");
+      }
+      g.nodes.push_back(
+          NodeSnapshot{el.at("id").get<NodeId>(), el.at("title").get<std::string>(),
+                       el.at("type").get<std::string>(), el.value("description", std::string{}),
+                       el.value("size", 1.0),
+                       Position(pos_json.at("x").get<double>(), pos_json.at("y").get<double>())});
     }
     for (const json& el : j.at("relations")) {
-      g.relations.push_back(Relation(el.at("id").get<RelationId>(), el.at("from").get<NodeId>(),
-                                     el.at("to").get<NodeId>(), el.at("type").get<std::string>(),
-                                     el.value("description", std::string{})));
-    }
-
-    for (const json& el : j.at("positions")) {
-      if (el.is_null()) {
-        throw std::runtime_error("JsonStorage::Load: null position is not allowed");
-      }
-      g.positions.push_back(Position(el.at("x").get<double>(), el.at("y").get<double>()));
+      g.relations.push_back(RelationSnapshot{
+          el.at("id").get<RelationId>(), el.at("from").get<NodeId>(), el.at("to").get<NodeId>(),
+          el.at("type").get<std::string>(), el.value("description", std::string{})});
     }
 
     const std::vector<std::vector<RelationId>> allowed_cycles =

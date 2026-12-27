@@ -22,7 +22,7 @@ class JsonStorage {
   // (that is Graph::FromSnapshot's job on Load).
   static void Save(const FileDoc& f, std::ostream& out);
   static FileDoc Load(std::istream& in);
-  static constexpr std::uint64_t kFormatVersion = 3;
+  static constexpr std::uint64_t kFormatVersion = 4;
 };
 
 }  // namespace ravel::storage

@@ -88,7 +88,7 @@ void CheckInvariants(const ravel::Graph& g) {
 // Сравнение снапшотов поля в поле (только живые сущности и онтология).
 bool SnapshotsEqual(const ravel::GraphSnapshot& a, const ravel::GraphSnapshot& b) {
   return a.ontology_node == b.ontology_node && a.ontology_relation == b.ontology_relation &&
-         a.nodes == b.nodes && a.relations == b.relations && a.positions == b.positions;
+         a.nodes == b.nodes && a.relations == b.relations;
 }
 
 void RoundTrip(const ravel::Graph& g) {

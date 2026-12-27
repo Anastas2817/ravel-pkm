@@ -11,31 +11,32 @@ namespace ravel {
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
 
-struct Node {
-  bool operator==(const Node&) const = default;
+struct Position {
+  double x = 0.0;
+  double y = 0.0;
+
+  bool operator==(const Position&) const = default;
+};
+
+struct NodeSnapshot {
+  bool operator==(const NodeSnapshot&) const = default;
 
   NodeId id = 0;
   std::string title;
   std::string type;
   std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
   double size = 1;
+  Position position{0.0, 0.0};
 };
 
-struct Relation {
-  bool operator==(const Relation&) const = default;
+struct RelationSnapshot {
+  bool operator==(const RelationSnapshot&) const = default;
 
   RelationId id = 0;
   NodeId from = 0;
   NodeId to = 0;
   std::string type;
   std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
-};
-
-struct Position {
-  double x = 0.0;
-  double y = 0.0;
-
-  bool operator==(const Position&) const = default;
 };
 
 struct NodeTypeSnapshot {
@@ -63,9 +64,8 @@ struct GraphSnapshot {
   NodeTypeSnapshots ontology_node;
   RelationTypeSnapshots ontology_relation;
 
-  std::vector<Node> nodes;
-  std::vector<Relation> relations;
-  std::vector<Position> positions;
+  std::vector<NodeSnapshot> nodes;
+  std::vector<RelationSnapshot> relations;
 };
 
 }  // namespace ravel

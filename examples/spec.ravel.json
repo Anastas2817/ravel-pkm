@@ -1,6 +1,6 @@
 {
   "allowed_cycles": [],
-  "format_version": 3,
+  "format_version": 4,
   "node_types": [
     {
       "color": "#4a90d9",
@@ -19,33 +19,31 @@
     {
       "description": "f(x) = x^n",
       "id": 1,
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
       "title": "Степенная функция",
       "type": "function"
     },
     {
       "id": 2,
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
       "title": "Квадратичная функция",
       "type": "function"
     },
     {
       "id": 3,
+      "position": {
+        "x": 120.0,
+        "y": 340.0
+      },
       "size": 1.5,
       "title": "Вещественная прямая",
       "type": "model"
-    }
-  ],
-  "positions": [
-    {
-      "x": 0.0,
-      "y": 0.0
-    },
-    {
-      "x": 0.0,
-      "y": 0.0
-    },
-    {
-      "x": 120.0,
-      "y": 340.0
     }
   ],
   "relation_types": [

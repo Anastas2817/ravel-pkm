@@ -26,19 +26,15 @@ TEST(StorageLoadSave, RoundTrip) {
   src.ontology_relation.emplace("reduce_to",
                                 RelationTypeSnapshot("#003d00", "dashed", false, true));
 
-  src.nodes.push_back(
-      Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
-  src.positions.push_back(ravel::Position{1.0, 2.0});
-  src.nodes.push_back(Node(2, "Уравнения, сводящиеся к однородным", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
-  src.nodes.push_back(Node(3, "Уравнения Бернулли", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
-  src.nodes.push_back(Node(4, "Однородные уравнения", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
+  src.nodes.push_back(ravel::NodeSnapshot(1, "Уравнения с разделяющимися переменными", "model",
+                                          "f(x)dx=g(y)dy", 2));
+  src.nodes.push_back(ravel::NodeSnapshot(2, "Уравнения, сводящиеся к однородным", "model"));
+  src.nodes.push_back(ravel::NodeSnapshot(3, "Уравнения Бернулли", "model"));
+  src.nodes.push_back(ravel::NodeSnapshot(4, "Однородные уравнения", "model"));
 
-  src.relations.push_back(Relation(1, 2, 4, "reduce_to"));
-  src.relations.push_back(Relation(1, 3, 4, "reduce_to"));
-  src.relations.push_back(Relation(1, 4, 1, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 2, 4, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 3, 4, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 4, 1, "reduce_to"));
 
   std::stringstream saved;
   JsonStorage::Save({src, {}}, saved);
@@ -49,7 +45,6 @@ TEST(StorageLoadSave, RoundTrip) {
 
   EXPECT_EQ(src.nodes, dest.nodes);
   EXPECT_EQ(src.relations, dest.relations);
-  EXPECT_EQ(src.positions, dest.positions);
 }
 
 TEST(StorageLoadSave, ValidEmpty) {
@@ -67,22 +62,17 @@ TEST(StorageLoadSave, SurvivalOfLoners) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
   src.ontology_relation.emplace("reduce_to",
                                 RelationTypeSnapshot("#003d00", "dashed", false, true));
-  src.nodes.push_back(
-      Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
-  src.positions.push_back(ravel::Position{2.0, 1.0});
-  src.nodes.push_back(Node(2, "Уравнения, сводящиеся к однородным", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
-  src.nodes.push_back(Node(3, "Уравнения Бернулли", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
-  src.nodes.push_back(Node(4, "Однородные уравнения", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
+  src.nodes.push_back(ravel::NodeSnapshot(1, "Уравнения с разделяющимися переменными", "model",
+                                          "f(x)dx=g(y)dy", 2));
+  src.nodes.push_back(ravel::NodeSnapshot(2, "Уравнения, сводящиеся к однородным", "model"));
+  src.nodes.push_back(ravel::NodeSnapshot(3, "Уравнения Бернулли", "model"));
+  src.nodes.push_back(ravel::NodeSnapshot(4, "Однородные уравнения", "model"));
 
-  src.relations.push_back(Relation(1, 2, 4, "reduce_to"));
-  src.relations.push_back(Relation(1, 3, 4, "reduce_to"));
-  src.relations.push_back(Relation(1, 4, 1, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 2, 4, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 3, 4, "reduce_to"));
+  src.relations.push_back(ravel::RelationSnapshot(1, 4, 1, "reduce_to"));
 
-  src.nodes.push_back(Node(5, "Уравнение в полных дифференциалах", "model"));
-  src.positions.push_back(ravel::Position{0.0, 0.0});
+  src.nodes.push_back(ravel::NodeSnapshot(5, "Уравнение в полных дифференциалах", "model"));
 
   std::stringstream saved;
   JsonStorage::Save({src, {}}, saved);
@@ -93,14 +83,13 @@ TEST(StorageLoadSave, SurvivalOfLoners) {
 
   EXPECT_EQ(src.nodes, dest.nodes);
   EXPECT_EQ(src.relations, dest.relations);
-  EXPECT_EQ(src.positions, dest.positions);
 }
 
 TEST(StorageLoad, WrongFormatVersion) {
-  // Тест 1: format_version = 4 (не поддерживается)
+  // Тест 1: format_version = 5 (не поддерживается)
   {
     std::stringstream ss{R"({
-            "format_version": 4,
+            "format_version": 5,
             "node_types": [],
             "relation_types": [],
             "nodes": [],
@@ -143,7 +132,7 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   // Тест 3: нет node_types
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "relation_types" : [],
             "nodes": [],
             "relations": [],
@@ -156,7 +145,7 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   // Тест 4: нет relation_types
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "nodes" : [],
             "relations": [],
@@ -169,7 +158,7 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   // Тест 5: нет nodes
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "relations" : [],
@@ -182,7 +171,7 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   // Тест 6: нет relations
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -192,13 +181,13 @@ TEST(StorageLoad, AbsenceOfAnObject) {
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
 
-  // Тест 7: нет positions
+  // Тест 7: у узла нет position (секции positions в формате v4 больше нет)
   {
     std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
+            "format_version": 4,
+            "node_types" : [{"name": "t", "color": "#000000", "shape": "rect", "frame_color": "#000000"}],
             "relation_types" : [],
-            "nodes" : [],
+            "nodes" : [{"id": 0, "title": "n", "type": "t"}],
             "relations": [],
             "allowed_cycles" : []
         })"};
@@ -210,7 +199,7 @@ TEST(StorageLoad, WrongTypeObject) {
   // Тест 3: int node_types
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : 7,
             "relation_types" : [],
             "nodes": [],
@@ -224,7 +213,7 @@ TEST(StorageLoad, WrongTypeObject) {
   // Тест 4: str relation_types
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : "wtf",
             "nodes" : [],
@@ -238,7 +227,7 @@ TEST(StorageLoad, WrongTypeObject) {
   // Тест 5: str nodes
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : "gg",
@@ -252,7 +241,7 @@ TEST(StorageLoad, WrongTypeObject) {
   // Тест 6: int relations
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -266,7 +255,7 @@ TEST(StorageLoad, WrongTypeObject) {
   // Тест 7: int allowed_cycles
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -276,27 +265,13 @@ TEST(StorageLoad, WrongTypeObject) {
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
-
-  // Тест 8: int positions
-  {
-    std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
-            "relation_types" : [],
-            "nodes" : [],
-            "relations" : [],
-            "positions": 890,
-            "allowed_cycles" : []
-        })"};
-    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
-  }
 }
 
 TEST(StorageLoad, StrangeNodeType) {
   // Тест 1.1: имя отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"color": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -313,7 +288,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 2.1: color отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -330,7 +305,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 3.1: shape отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "#4a90d9", "color": "rect",
               "frame_color": "#2c5f94"}
@@ -347,7 +322,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 4.1: frame_color отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "#4a90d9", "color": "rect",
               "shape": "#2c5f94"}
@@ -364,7 +339,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 1.2: имя int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": 67, "color": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -381,7 +356,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 2.2: color array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "67", "color": [], "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -398,7 +373,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 3.2: shape array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "67", "color": "#000000", "shape": [],
               "frame_color": "#2c5f94"}
@@ -415,7 +390,7 @@ TEST(StorageLoad, StrangeNodeType) {
   // Тест 4.2: frame_color int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [
               {"name": "67", "color": "#000000", "shape": "[]",
               "frame_color": 111119}
@@ -432,7 +407,7 @@ TEST(StorageLoad, StrangeNodeType) {
 
 TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types": [
             {"name": "nt", "color": "#112233", "shape": "unknown",
             "frame_color": "#445566"}
@@ -451,7 +426,7 @@ TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
 
 TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types": [],
           "relation_types": [
             {"name": "rt", "color": "#112233", "arrow": "unknown",
@@ -472,7 +447,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 1.1: name отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"color": "#4a90d9", "arrow": "solid",
@@ -488,7 +463,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 2.1: color отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "arrow": "solid",
@@ -504,7 +479,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 3.1: arrow отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9",
@@ -520,7 +495,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 4.1: symmetric отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -536,7 +511,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 5.1: transitive отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -552,7 +527,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 1.2: name array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": [], "color": "#4a90d9", "arrow": "solid",
@@ -568,7 +543,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 2.2: color int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": 67, "arrow": "solid",
@@ -584,7 +559,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 3.2: arrow array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": [],
@@ -600,7 +575,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 4.2: symmetric str
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -616,7 +591,7 @@ TEST(StorageLoad, StrangeRelationType) {
   // Тест 5.2: transitive int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -635,7 +610,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 1.1: id отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -651,7 +626,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 2.1: title отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -667,7 +642,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 3.1: type отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -683,7 +658,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 1.2: id str
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -699,7 +674,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 2.2: title int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -715,7 +690,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 3.2: type array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -731,7 +706,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 4.2: description array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -747,7 +722,7 @@ TEST(StorageLoad, StrangeNode) {
   // Тест 5.2: size str
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -766,7 +741,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 1.1: id отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -782,7 +757,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 1.2: from отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -798,7 +773,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 3.1: to отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -814,7 +789,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 4.1: type отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -830,7 +805,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 1.2: id array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -846,7 +821,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 2.2: from str
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -862,7 +837,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 3.2: to str
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -878,7 +853,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 4.2: type int
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -894,7 +869,7 @@ TEST(StorageLoad, StrangeRelation) {
   // Тест 5.2: description array
   {
     std::stringstream ss{R"({
-            "format_version": 3,
+            "format_version": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -926,7 +901,7 @@ TEST(StorageLoad, RepeatedNodeTypeName) {
   // Правило 13/22: повтор имени типа в словаре — битые внешние данные,
   // а не случайность, которую можно проигнорировать.
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types" : [
             {"name": "model", "color": "#4a90d9", "shape": "rect",
              "frame_color": "#2c5f94"},
@@ -945,7 +920,7 @@ TEST(StorageLoad, RepeatedNodeTypeName) {
 TEST(StorageLoad, RepeatedRelationTypeName) {
   // То же для relation_types.
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types" : [
             {"name": "model", "color": "#4a90d9", "shape": "rect",
              "frame_color": "#2c5f94"}
@@ -1016,22 +991,16 @@ TEST(StorageLoad, BrokenJson) {
 }
 
 TEST(StorageLoad, StrangePosition) {
-  // ADR-003: элемент positions — объект {"x", "y"} или null. Остальное —
-  // битые внешние данные (правило 22): каждый дефект изолирован и обязан
-  // прилетать как std::runtime_error.
-  // (Число вместо объекта: см. бывший StrangeNode Тест 6.2 — его сюда.)
-
+  // position живёт внутри объекта узла и обязан быть объектом {"x", "y"}
+  // с числовыми полями: битые внешние данные отклоняются runtime_error.
   // Тест 1: x отсутствует
   {
     std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
-            "relation_types" : [],
-            "nodes" : [
-              {"id": 1, "title": "Степенная функция", "type": "function"}
-            ],
+            "format_version": 4,
+            "node_types": [],
+            "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t", "position": {"y": 5}}],
             "relations": [],
-            "positions": [ {"y": 5} ],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -1039,44 +1008,35 @@ TEST(StorageLoad, StrangePosition) {
   // Тест 2: x — строка
   {
     std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
-            "relation_types" : [],
-            "nodes" : [
-              {"id": 1, "title": "Степенная функция", "type": "function"}
-            ],
+            "format_version": 4,
+            "node_types": [],
+            "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t", "position": {"x": "широта", "y": 5}}],
             "relations": [],
-            "positions": [ {"x": "широта", "y": 5} ],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
-  // Тест 3: элемент — bool (не объект и не null)
+  // Тест 3: position — bool (не объект)
   {
     std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
-            "relation_types" : [],
-            "nodes" : [
-              {"id": 1, "title": "Степенная функция", "type": "function"}
-            ],
+            "format_version": 4,
+            "node_types": [],
+            "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t", "position": true}],
             "relations": [],
-            "positions": [ true ],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
-  // Тест 4: элемент — число (перенесённый бывший StrangeNode 6.2)
+  // Тест 4: position — число (не объект)
   {
     std::stringstream ss{R"({
-            "format_version": 3,
-            "node_types" : [],
-            "relation_types" : [],
-            "nodes" : [
-              {"id": 1, "title": "Степенная функция", "type": "function"}
-            ],
+            "format_version": 4,
+            "node_types": [],
+            "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t", "position": 78}],
             "relations": [],
-            "positions": [ 78 ],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -1121,7 +1081,7 @@ TEST(StorageSave, WriteFailureAfterSerializationThrows) {
 TEST(StorageLoad, NextIdFieldsNotRequired) {
   // Счётчики вычисляются по живым id: файлу без next_id_* достаточно стандартных секций.
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types": [],
           "relation_types": [],
           "nodes": [],
@@ -1140,13 +1100,28 @@ TEST(StorageSave, DoesNotWriteNextIds) {
 
 TEST(StorageLoad, NullPositionRejected) {
   std::stringstream ss{R"({
-          "format_version": 3,
+          "format_version": 4,
           "node_types": [],
           "relation_types": [],
-          "nodes": [],
+          "nodes": [{"id": 1, "title": "n", "type": "t", "position": null}],
           "relations": [],
-          "positions": [ null ],
           "allowed_cycles": []
       })"};
   EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+}
+
+TEST(StorageSave, PositionInsideNodeWithoutTopLevelPositions) {
+  GraphSnapshot src;
+  src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#002030", "rect", "#a0500b"));
+  src.nodes.push_back(ravel::NodeSnapshot{1, "n", "model", "", 1, ravel::Position{3.5, -2.0}});
+  std::stringstream saved;
+  JsonStorage::Save({src, {}}, saved);
+  const std::string text = saved.str();
+  EXPECT_EQ(text.find("\n  \"positions\""), std::string::npos);
+  EXPECT_NE(text.find("\"position\""), std::string::npos);
+
+  std::stringstream in(text);
+  const GraphSnapshot dest = JsonStorage::Load(in).snapshot;
+  ASSERT_EQ(dest.nodes.size(), 1u);
+  EXPECT_EQ(dest.nodes[0].position, (ravel::Position{3.5, -2.0}));
 }

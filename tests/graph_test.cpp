@@ -148,13 +148,12 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
   const ravel::Position pos{4.0, 8.0};
-  src.positions.push_back(pos);
+  src.nodes.back().position = pos;
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(pos);
+  src.nodes.back().position = pos;
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
@@ -223,7 +222,7 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.nodes.emplace_back(0, "Нулевой", "model");
   const ravel::Position pos{3.0, 4.0};
-  src.positions.push_back(pos);
+  src.nodes.back().position = pos;
 
   Graph g = Graph::FromSnapshot(src);
   ASSERT_TRUE(g.HasNode(0));
@@ -233,7 +232,6 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   const GraphSnapshot dest = g.ToSnapshot();
   EXPECT_EQ(g.NodeSlotCount(), 1);
   EXPECT_EQ(dest.nodes, src.nodes);
-  EXPECT_EQ(dest.positions, src.positions);
   EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest)));
 }
 
@@ -242,7 +240,6 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("is_a", RelationTypeSnapshot("#000000", "solid", false, true));
   src.nodes.emplace_back(0, "Нулевой", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.relations.emplace_back(0, 0, 0, "is_a");
 
   Graph g = Graph::FromSnapshot(src);
@@ -280,7 +277,6 @@ TEST(GraphFromSnapshot, HistoricalDeadSlotCannotBeRestored) {
   GraphSnapshot src;
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.nodes.emplace_back(1, "Живой", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
 
   Graph g = Graph::FromSnapshot(src);
 
@@ -294,7 +290,6 @@ TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("is_a", RelationTypeSnapshot("#000000", "solid", false, true));
   src.nodes.emplace_back(0, "Нулевой", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.relations.emplace_back(1, 0, 0, "is_a");
 
   Graph g = Graph::FromSnapshot(src);
@@ -316,10 +311,8 @@ TEST(GraphFromSnapshot, NonPositiveNodeSize) {
   const NodeId kAliveNode1 = 1;
   const NodeId kAliveNode2 = 2;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = -4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
-  src.positions.push_back(ravel::Position{0.0, 0.0});
 
   EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
 }
@@ -335,13 +328,11 @@ TEST(GraphFromSnapshot, InvalidNodeType) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "mod");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
   const ravel::Position hand_position{4.0, 8.0};
-  src.positions.push_back(hand_position);
+  src.nodes.back().position = hand_position;
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
@@ -359,13 +350,11 @@ TEST(GraphFromSnapshot, InvalidRelationType) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
   const ravel::Position hand_position{4.0, 8.0};
-  src.positions.push_back(hand_position);
+  src.nodes.back().position = hand_position;
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_ecial_case");
 
@@ -383,12 +372,9 @@ TEST(GraphFromSnapshot, RelationToNonExistentTo) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   const NodeId kDead = 56;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kDead, "has_special_case");
@@ -407,12 +393,9 @@ TEST(GraphFromSnapshot, RelationToNonExistentFrom) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   const NodeId kDead = 56;
 
@@ -432,12 +415,9 @@ TEST(GraphFromSnapshot, RepeatedIdNode) {
   const NodeId kAliveNode2 = 5;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
@@ -455,12 +435,9 @@ TEST(GraphFromSnapshot, RepeatedIdRelation) {
   const NodeId kAliveNode2 = 2;
   const NodeId kAliveNode3 = 5;
   src.nodes.emplace_back(kAliveNode1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const double size = 4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(kAliveNode3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode3, "has_special_case");
@@ -564,19 +541,13 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   ravel::RelationTypeSnapshots right_ontology_relation{
       {"boils_down_to", {"#3ba895", "solid", false, true}},
       {"has_special_case", {"#000000", "solid", false, true}}};
-  std::vector<Node> right_nodes;
-  std::vector<ravel::Position> right_positions;
+  std::vector<ravel::NodeSnapshot> right_nodes;
   right_nodes.emplace_back(node1, "Числовой ряд", "model");
-  right_positions.push_back(ravel::Position{0.0, 0.0});
   right_nodes.emplace_back(node2, "Функциональный ряд", "model");
-  right_positions.push_back(ravel::Position{0.0, 0.0});
   right_nodes.emplace_back(node3, "Ряд", "model");
-  right_positions.push_back(ravel::Position{0.0, 0.0});
   right_nodes.emplace_back(node4, "Признак Дирихле", "model");
-  right_positions.push_back(ravel::Position{0.0, 0.0});
   right_nodes.emplace_back(node6, "Признак Абеля", "model");
-  right_positions.push_back(ravel::Position{0.0, 0.0});
-  std::vector<Relation> right_relations;
+  std::vector<ravel::RelationSnapshot> right_relations;
   right_relations.emplace_back(0, node3, node1, "has_special_case");
   right_relations.emplace_back(1, node3, node2, "has_special_case");
   right_relations.emplace_back(relation3, node2, node1, "boils_down_to");
@@ -589,8 +560,6 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
 
   EXPECT_EQ(dest.nodes, right_nodes);
   EXPECT_EQ(dest.relations, right_relations);
-
-  EXPECT_EQ(dest.positions, right_positions);
 }
 
 TEST(GraphDeleteRelations, DuplicateRelationIdsInArgument) {
@@ -757,11 +726,8 @@ TEST(GraphFromSnapshot, UnsortedIdsSizeSlotsByMaxId) {
                                 RelationTypeSnapshot("#000000", "solid", false, true));
 
   src.nodes.emplace_back(1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(7, "Гармонический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.relations.emplace_back(1, 1, 3, "has_special_case");
 
   Graph g = Graph::FromSnapshot(src);
@@ -780,12 +746,10 @@ TEST(GraphFromSnapshot, UnsortedOrderAccepted) {
                                 RelationTypeSnapshot("#000000", "solid", false, true));
 
   src.nodes.emplace_back(3, "Телескопический ряд", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(1, "Ряд Дирихле", "model");
-  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.emplace_back(2, "Гармонический ряд", "model");
   ravel::Position pos{4.0, 8.0};
-  src.positions.push_back(pos);
+  src.nodes.back().position = pos;
   src.relations.emplace_back(1, 1, 2, "has_special_case");
 
   Graph g = Graph::FromSnapshot(src);
@@ -860,25 +824,6 @@ TEST(GraphRestoreNodes, ToResurrectRelations) {
   EXPECT_TRUE(dest.SessionEqual(src));
 }
 
-TEST(GraphFromSnapshot, PositionsCountMismatch) {
-  // ADR-003: секция позиций параллельна nodes, строго. Рассинхрон в любую
-  // сторону — битый снимок: раньше доходило до разреженного positions_ и
-  // падало в GetPosition UB.
-  auto make_src = [](std::size_t pos_count) {
-    GraphSnapshot src;
-    src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
-    src.nodes.emplace_back(1, "Ряд Дирихле", "model");
-    src.nodes.emplace_back(2, "Гармонический ряд", "model");
-    for (std::size_t i = 0; i < pos_count; ++i) {
-      src.positions.push_back(ravel::Position{0.0, 0.0});
-    }
-    return src;
-  };
-  EXPECT_THROW(Graph::FromSnapshot(make_src(1)), std::runtime_error);  // меньше узлов
-  EXPECT_THROW(Graph::FromSnapshot(make_src(3)), std::runtime_error);  // больше узлов
-  EXPECT_NO_THROW(Graph::FromSnapshot(make_src(2)));                   // ровно — грузится
-}
-
 TEST(GraphFromSnapshot, NonFinitePosition) {
   // ADR-003: nan/inf в позиции — битые данные. JSON nan/inf не умеет, поэтому
   // дефект reachable только на уровне снапшота (Position — агрегат из двух
@@ -887,7 +832,7 @@ TEST(GraphFromSnapshot, NonFinitePosition) {
     GraphSnapshot src;
     src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
     src.nodes.emplace_back(1, "Ряд Дирихле", "model");
-    src.positions.push_back(ravel::Position{x, y});
+    src.nodes.back().position = ravel::Position{x, y};
     return src;
   };
   constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
@@ -898,10 +843,9 @@ TEST(GraphFromSnapshot, NonFinitePosition) {
   EXPECT_THROW(Graph::FromSnapshot(make_src(0.0, -kInf)), std::runtime_error);
 }
 
-TEST(GraphToSnapshot, PositionsParallelToLiveNodes) {
-  // Регрессия для бага ADR-003: ToSnapshot обязан нести позиции живых узлов
-  // параллельно nodes. Пропуск здесь = тихая потеря ручного размещения при
-  // сохранении и разреженный positions_ после загрузки.
+TEST(GraphToSnapshot, PositionStoredInNodeSnapshot) {
+  // Регрессия для бага ADR-003: ToSnapshot обязан нести позицию внутри снимка
+  // живого узла. Пропуск здесь = тихая потеря ручного размещения при сохранении.
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   NodeId keep = g.AddNode("Числовой ряд", "model");
@@ -912,11 +856,10 @@ TEST(GraphToSnapshot, PositionsParallelToLiveNodes) {
 
   GraphSnapshot dest = g.ToSnapshot();
   ASSERT_EQ(dest.nodes.size(), 2);
-  ASSERT_EQ(dest.positions.size(), dest.nodes.size());
   EXPECT_EQ(dest.nodes[0].id, keep);
-  EXPECT_EQ(dest.positions[0], ravel::Position(0.0, 0.0));  // keep не двигали
+  EXPECT_EQ(dest.nodes[0].position, ravel::Position(0.0, 0.0));  // keep не двигали
   EXPECT_EQ(dest.nodes[1].id, moved);
-  EXPECT_EQ(dest.positions[1], ravel::Position(10.0, 20.0));
+  EXPECT_EQ(dest.nodes[1].position, ravel::Position(10.0, 20.0));
 }
 
 TEST(GraphRestoreNodes, PositionSurvivesDeleteRestore) {
@@ -1163,23 +1106,14 @@ TEST(GraphFromSnapshot, EntityIdAtLimitRejectedWithoutAllocation) {
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(kMaxEntities, "n", "nt");
-    src.positions.push_back(ravel::Position{0.0, 0.0});
     ExpectSnapshotError(src, "Graph::FromSnapshot node id >= limit");
   }
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(0, "n", "nt");
-    src.positions.push_back(ravel::Position{0.0, 0.0});
     src.relations.emplace_back(kMaxEntities, 0, 0, "rt");
     ExpectSnapshotError(src, "Graph::FromSnapshot relation id >= limit");
   }
-}
-
-TEST(GraphFromSnapshot, TypesOnlySnapshotRejectsExtraPositions) {
-  // Регрессия P2: снимок «только типы» раньше выходил раньше проверки positions.
-  auto src = SnapshotWithTypes();
-  src.positions.push_back(ravel::Position{0.0, 0.0});
-  ExpectSnapshotError(src, "Graph::FromSnapshot positions size != nodes size");
 }
 
 TEST(GraphAddNode, TailDeleteDoesNotReuseSlotWithinSession) {

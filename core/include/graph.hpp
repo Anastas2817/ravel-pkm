@@ -19,6 +19,26 @@
 
 namespace ravel {
 
+struct Node {
+  bool operator==(const Node&) const = default;
+
+  NodeId id = 0;
+  std::string title;
+  std::string type;
+  std::string description;
+  double size = 1;
+};
+
+struct Relation {
+  bool operator==(const Relation&) const = default;
+
+  RelationId id = 0;
+  NodeId from = 0;
+  NodeId to = 0;
+  std::string type;
+  std::string description;
+};
+
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;

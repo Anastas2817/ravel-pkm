@@ -1,6 +1,6 @@
 {
   "allowed_cycles": [],
-  "format_version": 3,
+  "format_version": 4,
   "node_types": [
     {
       "color": "#4A4B4F",
@@ -28,7 +28,6 @@
     }
   ],
   "nodes": [],
-  "positions": [],
   "relation_types": [
     {
       "arrow": "dotted",
