@@ -76,7 +76,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 |---|---|---|---|
 | `Graph` | Core | хранить модель предметной области и поддерживать корректное состояние карты знаний | реализован |
 | `Ontology` | Core | владеть словарями типов и поддерживать их локальные инварианты | реализован |
-| `GraphSnapshot` и DTO (`Node`, `Relation`, `Position`) | Core | переносить состояние Graph между слоями без знания формата; объявлены в `core/include/graphsnapshot.hpp` | реализован |
+| `GraphSnapshot` и снимочные DTO (`NodeSnapshot`, `RelationSnapshot`, `NodeTypeSnapshot`, `RelationTypeSnapshot`, `Position`) | Core | переносить состояние Graph между слоями без знания формата; объявлены в `core/include/graphsnapshot.hpp` (позиция — внутри `NodeSnapshot`); внутренние `Node`/`Relation` — в `graph.hpp` | реализован |
 | `DomainError` | Core | типизировать доменные ошибки мутаций (`std::invalid_argument` наследник, `core/include/domain_error.hpp`) | реализован |
 | `Layout` | Core | преобразовывать граф в пространственную раскладку — выдавать координаты | запланирован (этап 3) |
 | `Algorithms` | Core | анализировать структуру Graph: циклы и перегруженные хабы (read-only подсказки, R20) | реализован |
@@ -92,7 +92,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 Разбор формата (JSON) и восстановление модели разведены: `JsonStorage` понимает только байты и потоки, `Graph::FromSnapshot` — только семантику и сам отклоняет некорректные данные. `format_version` намеренно не входит в снимок. Полный разбор и отвергнутые альтернативы (friend-фабрика, `GraphSource`) — [implementation.md](implementation.md) R11; дублирование намеренно устранено (§4).
 
-Отдельного модуля `validation` нет: проверки структуры, счётчиков и позиций снимка локальны для `graph.cpp` (внутри `FromSnapshot`), проверки определений типов и цветов — для `ontology.cpp`, а `DomainError` вынесен в самодостаточный `domain_error.hpp`. Базовые DTO (`Node`, `Relation`, `Position`) и snapshot-структуры живут в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
+Отдельного модуля `validation` нет: доменные инварианты узлов и рёбер снимка проверяются непосредственно в приватных `Graph::InsertNode`/`InsertRelation` (`DomainError`), которые вызывает `FromSnapshot` (оборачивая `DomainError` в `std::runtime_error`); проверки определений типов и цветов — для `ontology.cpp`, а `DomainError` вынесен в самодостаточный `domain_error.hpp`. Схема JSON и версия (`format_version = 4`), неизвестные ключи и повторы имён типов проверяются в `JsonStorage::Load` с `std::runtime_error` (ADR-005). Внутренние `Node` и `Relation` объявлены в `graph.hpp`, а `Position` и все `*Snapshot`/`GraphSnapshot` — в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
 
 ### 2.2. JsonStorage без интерфейса IStorage
 

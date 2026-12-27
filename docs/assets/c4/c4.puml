@@ -28,8 +28,8 @@ class Graph {
   -relations_ : vector<Relation>
   -relation_states_ : vector<LifeState>
   -access_ : map<NodeId, vector<RelationId>>
-  -positions_ : vector<optional<Position>>
-  -next_id_node_ / next_id_relation_ : uint64_t (от 0, слот = id)
+  -positions_ : vector<Position>
+  -InsertNode / InsertRelation (приватные вставка по id)
 }
 
 class Node <<plain struct>> {
@@ -45,7 +45,19 @@ class Relation <<plain struct>> {
 }
 
 class Position <<struct>> {
-  +x_ / y_ : double
+  +x / y : double (= 0.0)
+}
+
+class NodeSnapshot <<struct>> {
+  +id / title / type / description
+  +size : double
+  +position : Position
+}
+
+class RelationSnapshot <<struct>> {
+  +id : RelationId
+  +from / to : NodeId
+  +type / description : string
 }
 
 class NodeType {
@@ -68,10 +80,8 @@ class DomainError <<exception>> {
 class GraphSnapshot {
   +ontology_node : map<string, NodeTypeSnapshot>
   +ontology_relation : map<string, RelationTypeSnapshot>
-  +nodes : vector<Node>
-  +relations : vector<Relation>
-  +next_id_node / next_id_relation
-  +positions : vector<optional<Position>>
+  +nodes : vector<NodeSnapshot>
+  +relations : vector<RelationSnapshot>
 }
 
 class Ontology {
@@ -86,6 +96,9 @@ Graph *-- Ontology : ontology_
 Ontology *-- NodeType
 Ontology *-- RelationType
 Graph *-- Position : positions_
+GraphSnapshot *-- NodeSnapshot
+GraphSnapshot *-- RelationSnapshot
+NodeSnapshot *-- Position : position
 Graph ..> GraphSnapshot : ToSnapshot
 GraphSnapshot ..> Graph : FromSnapshot
 Graph ..> DomainError : бросает
@@ -97,10 +110,11 @@ legend bottom
   Обязанности: Graph — владелец инвариантов карты,
   Ontology — словарей типов; Node/Relation/Position —
   DTO (публичные данные + operator==, без логики).
-  DTO и GraphSnapshot объявлены в graphsnapshot.hpp,
-  DomainError — в domain_error.hpp. Отдельного модуля
-  validation нет: снимок проверяют локальные проверки
-  внутри Graph::FromSnapshot и Ontology::FromSnapshot.
+  Node/Relation — в graph.hpp; Position, *Snapshot и
+  GraphSnapshot — в graphsnapshot.hpp; DomainError —
+  в domain_error.hpp. FromSnapshot делегирует вставку
+  приватным InsertNode/InsertRelation после Ontology::FromSnapshot.
+  JsonStorage проверяет JSON-схему, ключи и format_version = 4.
   GraphSnapshot — нейтральные данные для переноса
   состояния между слоями (без знания формата).
 
@@ -112,7 +126,7 @@ legend bottom
 
   Инварианты (карта — Graph, словари — Ontology;
   FromSnapshot обязан отклонять нарушения):
-  1. Id не переиспользуются; nodes_[id] и relations_[id] адресуются напрямую, без смещения (id от 0).
+  1. Id не переиспользуются внутри сессии; следующий id = size() вектора слотов (без счётчиков, ADR-005).
   2. access_ — индекс живых инцидентных рёбер: у живого ребра его id в access_[from] и access_[to];
      пустой список связей у живого узла может не иметь записи в access_ (это штатно).
   3. Живость определяется только LifeState::Alive; Restorable — удалена в сессии и доступна для Restore;
@@ -121,6 +135,6 @@ legend bottom
   5. Тип каждого ЖИВОГО узла и ЖИВОГО ребра содержится в словаре онтологии (на Dead/Restorable не действует).
   6. Тип связи отстаивает своё: фиксированные свойства задаются при создании типа и не меняются.
   7. Мутации визуальной карты — только через команды (словарь онтологии и фильтр подсказок вне undo).
-  8. positions_ параллелен nodes_: positions_.size() == nodes_.size(), адресация positions_[id].
+  8. positions_ параллелен nodes_ (без optional, дефолт {0,0}); в JSON position внутри узла (формат v4).
 end legend
 @enduml

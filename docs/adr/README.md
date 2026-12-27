@@ -12,7 +12,8 @@
 
 | ADR | Решение | Статус |
 |---|---|---|
-| [ADR-001](ADR-001-id-generation.md) | Раздельные счётчики `next_id_node` / `next_id_relation`, хранение вектором с индексом = id | принят |
+| [ADR-001](ADR-001-id-generation.md) | Хранение вектором с индексом = id (ранее — раздельные счётчики `next_id_node` / `next_id_relation`) | принят; счётчики уточнены ADR-005 |
 | [ADR-002](ADR-002-soft-delete-liveness.md) | Soft-delete: живость = членство в `access_`, без производных структур; `ForEachLive*` — единственная точка перебора | принят |
-| [ADR-003](ADR-003-positions-outside-identity.md) | Позиции вне идентичности: `positions_` — плотный вектор параллельно `nodes_`; формат файла v3 | принят |
+| [ADR-003](ADR-003-positions-outside-identity.md) | Позиции вне идентичности: `positions_` — плотный вектор параллельно `nodes_` (в v3 — `optional` и секция `positions`, формат v3) | принят; сериализация и `optional` уточнены ADR-005 |
 | [ADR-004](ADR-004-access-incidence-index.md) | `access_` — индекс инцидентности (не список исходящих); петля регистрируется один раз; reflexive — флаг типа | принят |
+| [ADR-005](ADR-005-format-v4-ids-positions.md) | Формат v4: без счётчиков в файле и памяти, `position` внутри узла и без `null`/`optional`, вставка `FromSnapshot` через `Insert*` | принят |
