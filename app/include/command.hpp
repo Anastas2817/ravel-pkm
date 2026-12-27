@@ -41,8 +41,7 @@ struct AddNodeCmd {
   std::optional<ravel::NodeId> obtained_id = std::nullopt;
   CommandResult Do(ravel::Graph& g) {
     if (!obtained_id.has_value()) {
-      obtained_id = g.AddNode(title, type, description, size);
-      g.MoveNode(*obtained_id, initial_position);  // helper without layout
+      obtained_id = g.AddNode(title, type, description, size, initial_position);
     } else {
       g.RestoreNodes({*obtained_id});
     }
@@ -91,17 +90,13 @@ struct DeleteCmd {
   }
 };
 
-// Precondition: the node already has a position. The first (computed)
-// placement by layout is initialization, not a user action, and bypasses
-// the undo stack — hence .value(), which throws on violation. See
-// implementation.md R14.
+// Moves a node and captures its previous position for Undo.
 struct MoveNodeCmd {
   ravel::NodeId id;
   ravel::Position from{};  // captured by Do()
   ravel::Position to;
   CommandResult Do(ravel::Graph& g) {
-    // .value() is deliberate: see the struct comment above (R14).
-    from = g.MoveNode(id, to).value();  // NOLINT(bugprone-unchecked-optional-access)
+    from = g.MoveNode(id, to);
     return {};
   }
   CommandResult Undo(ravel::Graph& g) const {

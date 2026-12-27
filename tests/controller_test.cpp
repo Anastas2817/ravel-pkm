@@ -285,8 +285,7 @@ TEST_F(ControllerIoTest, AddNodeWithoutPositionGetsDefaultPlacement) {
 
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
-  ASSERT_TRUE(nodes.front().position.has_value());
-  EXPECT_EQ(nodes.front().position.value(), (ravel::Position{0.0, 0.0}));
+  EXPECT_EQ(nodes.front().position, (ravel::Position{0.0, 0.0}));
 }
 
 TEST_F(ControllerIoTest, AddNodeStoresExplicitPosition) {
@@ -297,9 +296,8 @@ TEST_F(ControllerIoTest, AddNodeStoresExplicitPosition) {
 
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
-  ASSERT_TRUE(nodes.front().position.has_value());
-  EXPECT_DOUBLE_EQ(nodes.front().position->x, 3.5);
-  EXPECT_DOUBLE_EQ(nodes.front().position->y, -2.0);
+  EXPECT_DOUBLE_EQ(nodes.front().position.x, 3.5);
+  EXPECT_DOUBLE_EQ(nodes.front().position.y, -2.0);
 }
 
 TEST_F(ControllerIoTest, NodesReturnsLiveNodesInAscendingIdOrder) {
@@ -343,8 +341,7 @@ TEST_F(ControllerIoTest, MoveNodeUpdatesPositionVisibleViaNodes) {
   ASSERT_TRUE(c.MoveNode(0, ravel::Position{5.0, -3.0}).has_value());
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
-  ASSERT_TRUE(nodes.front().position.has_value());
-  EXPECT_EQ(nodes.front().position.value(), (ravel::Position{5.0, -3.0}));
+  EXPECT_EQ(nodes.front().position, (ravel::Position{5.0, -3.0}));
 }
 
 TEST_F(ControllerIoTest, MoveNodeUndoRedoRoundTrip) {
@@ -357,14 +354,12 @@ TEST_F(ControllerIoTest, MoveNodeUndoRedoRoundTrip) {
   ASSERT_TRUE(c.Undo().has_value());
   {
     const std::vector<ravel::app::NodeView> nodes = c.Nodes();
-    ASSERT_TRUE(nodes.front().position.has_value());
-    EXPECT_EQ(nodes.front().position.value(), (ravel::Position{1.0, 2.0}));
+    EXPECT_EQ(nodes.front().position, (ravel::Position{1.0, 2.0}));
   }
   ASSERT_TRUE(c.Redo().has_value());
   {
     const std::vector<ravel::app::NodeView> nodes = c.Nodes();
-    ASSERT_TRUE(nodes.front().position.has_value());
-    EXPECT_EQ(nodes.front().position.value(), (ravel::Position{5.0, -3.0}));
+    EXPECT_EQ(nodes.front().position, (ravel::Position{5.0, -3.0}));
   }
 }
 

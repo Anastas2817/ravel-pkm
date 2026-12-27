@@ -23,7 +23,7 @@ struct NodeView {  // DTO
   std::string title;
   std::string description;
   double size = 0;
-  std::optional<ravel::Position> position;
+  ravel::Position position{0.0, 0.0};
 
   std::string type;
   std::string color;
@@ -61,7 +61,7 @@ class Controller {
   ControllerResult SaveAs(std::filesystem::path p);
 
   CommandResult AddNode(std::string title, std::string type, std::string description = "",
-                        double size = 1, std::optional<ravel::Position> position = std::nullopt);
+                        double size = 1, ravel::Position position = {0.0, 0.0});
   CommandResult AddRelation(ravel::NodeId from, ravel::NodeId to, std::string type,
                             std::string description = "");
   CommandResult Delete(std::set<ravel::NodeId> nodes, std::set<ravel::RelationId> rels);

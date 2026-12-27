@@ -80,19 +80,19 @@ class Graph {
     return nodes_[id];
   }
   /// @throws DomainError if the node is not alive.
-  [[nodiscard]] std::optional<Position> GetPosition(NodeId id) const {
+  [[nodiscard]] Position GetPosition(NodeId id) const {
     if (!HasNode(id)) {
       throw DomainError("Graph::GetPosition non-existent Node");
     }
     return positions_[id];
   }
   /// @return Id of the new node.
-  /// @throws DomainError if the type is unknown, size is invalid, or the id limit is
-  /// reached.
-  NodeId AddNode(std::string title, std::string type, std::string description = "",
-                 double size = 1) {
+  /// @throws DomainError if the type is unknown, size or position is non-finite/invalid,
+  /// or the id limit is reached.
+  NodeId AddNode(std::string title, std::string type, std::string description = "", double size = 1,
+                 Position position = {0.0, 0.0}) {
     return InsertNode(NodeSlotCount(), std::move(title), std::move(type), std::move(description),
-                      size);
+                      size, position);
   }
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
   /// @return Node before the change, for undo.
@@ -120,9 +120,9 @@ class Graph {
   /// @throws DomainError if an endpoint is dead or the type is unknown.
   std::optional<RelationId> ResolveRelationId(NodeId from, NodeId to,
                                               const std::string& type) const;
-  /// @return Previous position, or std::nullopt if none was set.
+  /// @return Previous position.
   /// @throws DomainError if the node is dead or the position is non-finite.
-  std::optional<Position> MoveNode(NodeId id, Position pos);
+  Position MoveNode(NodeId id, Position pos);
 
   /// Deletes a set of nodes and relations as one undo step, including incident relations.
   /// @return All deleted relation ids as a set, both explicit and cascaded.
@@ -183,7 +183,7 @@ class Graph {
   /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
   /// type, or invalid size. Gaps below id become Dead placeholders via resize.
   NodeId InsertNode(NodeId id, std::string title, std::string type, std::string description,
-                    double size);
+                    double size, Position position);
   /// @return Inserted relation id.
   /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
   /// type, dead endpoint, or duplicate (from, to, type). Gaps become Dead placeholders.
@@ -209,7 +209,7 @@ class Graph {
   /// node_states_ alone defines node liveness.
   std::map<NodeId, std::vector<RelationId>> access_;
 
-  std::vector<std::optional<Position>> positions_;
+  std::vector<Position> positions_;
 
   static constexpr std::uint64_t kMaxEntities = 1000000;
 };

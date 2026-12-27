@@ -78,13 +78,12 @@ ControllerResult Controller::SaveAs(std::filesystem::path p) {
 }
 
 CommandResult Controller::AddNode(std::string title, std::string type, std::string description,
-                                  double size, std::optional<ravel::Position> position) {
-  const ravel::app::AddNodeCmd cmd{
-      .title = std::move(title),
-      .type = std::move(type),
-      .description = std::move(description),
-      .size = size,
-      .initial_position = position.value_or(ravel::Position{0.0, 0.0})};
+                                  double size, ravel::Position position) {
+  const ravel::app::AddNodeCmd cmd{.title = std::move(title),
+                                   .type = std::move(type),
+                                   .description = std::move(description),
+                                   .size = size,
+                                   .initial_position = position};
   return s_.chronicle.Execute(cmd, s_.g);
 }
 

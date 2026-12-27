@@ -30,11 +30,11 @@ TEST(StorageLoadSave, RoundTrip) {
       Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
   src.positions.push_back(ravel::Position{1.0, 2.0});
   src.nodes.push_back(Node(2, "Уравнения, сводящиеся к однородным", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.push_back(Node(3, "Уравнения Бернулли", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.push_back(Node(4, "Однородные уравнения", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
 
   src.relations.push_back(Relation(1, 2, 4, "reduce_to"));
   src.relations.push_back(Relation(1, 3, 4, "reduce_to"));
@@ -71,18 +71,18 @@ TEST(StorageLoadSave, SurvivalOfLoners) {
       Node(1, "Уравнения с разделяющимися переменными", "model", "f(x)dx=g(y)dy", 2));
   src.positions.push_back(ravel::Position{2.0, 1.0});
   src.nodes.push_back(Node(2, "Уравнения, сводящиеся к однородным", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.push_back(Node(3, "Уравнения Бернулли", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
   src.nodes.push_back(Node(4, "Однородные уравнения", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
 
   src.relations.push_back(Relation(1, 2, 4, "reduce_to"));
   src.relations.push_back(Relation(1, 3, 4, "reduce_to"));
   src.relations.push_back(Relation(1, 4, 1, "reduce_to"));
 
   src.nodes.push_back(Node(5, "Уравнение в полных дифференциалах", "model"));
-  src.positions.push_back(std::nullopt);
+  src.positions.push_back(ravel::Position{0.0, 0.0});
 
   std::stringstream saved;
   JsonStorage::Save({src, {}}, saved);
@@ -1136,4 +1136,17 @@ TEST(StorageSave, DoesNotWriteNextIds) {
   std::stringstream out;
   JsonStorage::Save({GraphSnapshot{}, {}}, out);
   EXPECT_EQ(out.str().find("next_id_"), std::string::npos);
+}
+
+TEST(StorageLoad, NullPositionRejected) {
+  std::stringstream ss{R"({
+          "format_version": 3,
+          "node_types": [],
+          "relation_types": [],
+          "nodes": [],
+          "relations": [],
+          "positions": [ null ],
+          "allowed_cycles": []
+      })"};
+  EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
 }

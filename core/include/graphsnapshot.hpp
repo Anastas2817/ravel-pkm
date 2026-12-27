@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,8 +32,8 @@ struct Relation {
 };
 
 struct Position {
-  double x;
-  double y;
+  double x = 0.0;
+  double y = 0.0;
 
   bool operator==(const Position&) const = default;
 };
@@ -66,7 +65,7 @@ struct GraphSnapshot {
 
   std::vector<Node> nodes;
   std::vector<Relation> relations;
-  std::vector<std::optional<Position>> positions;
+  std::vector<Position> positions;
 };
 
 }  // namespace ravel

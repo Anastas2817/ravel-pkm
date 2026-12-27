@@ -171,11 +171,9 @@ void MainWindow::ResyncScene() {
       connect(item, &NodeItem::Moved, this, &MainWindow::OnNodeDragged);
     }
     node_items_.insert(view.id, item);
-    if (view.position.has_value()) {
-      const QPointF target(view.position->x, view.position->y);
-      if (item->pos() != target) {
-        item->setPos(target);
-      }
+    const QPointF target(view.position.x, view.position.y);
+    if (item->pos() != target) {
+      item->setPos(target);
     }
     if (item->boundingRect() != rect) {
       item->SetRect(rect, view.size);

@@ -94,14 +94,10 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
 
   j["positions"] = json::array();
   for (const auto& pos : g.positions) {
-    if (pos != std::nullopt) {
-      json obj;
-      obj["x"] = pos->x;
-      obj["y"] = pos->y;
-      j["positions"].push_back(obj);
-    } else {
-      j["positions"].push_back(nullptr);
-    }
+    json obj;
+    obj["x"] = pos.x;
+    obj["y"] = pos.y;
+    j["positions"].push_back(obj);
   }
 
   j["allowed_cycles"] = json::array();
@@ -158,11 +154,10 @@ FileDoc JsonStorage::Load(std::istream& in) {
     }
 
     for (const json& el : j.at("positions")) {
-      if (!el.is_null()) {
-        g.positions.push_back(Position(el.at("x").get<double>(), el.at("y").get<double>()));
-      } else {
-        g.positions.push_back(std::nullopt);
+      if (el.is_null()) {
+        throw std::runtime_error("JsonStorage::Load: null position is not allowed");
       }
+      g.positions.push_back(Position(el.at("x").get<double>(), el.at("y").get<double>()));
     }
 
     const std::vector<std::vector<RelationId>> allowed_cycles =

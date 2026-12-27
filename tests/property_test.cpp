@@ -203,13 +203,14 @@ void RunFuzz(std::uint32_t seed) {
       ++executed;
     } else if (dice < 95) {
       // kLayoutPlace: первое позиционирование мимо летописи (см. шапку
-      // файла). Как и настоящая раскладка, заполняет ТОЛЬКО незанятые
-      // позиции: повторная раскладка размещённого узла вне контракта R14
-      // (и ломала бы from у MoveNodeCmd при undo — см. обсуждение).
+      // файла). Позиция по умолчанию {0, 0} уже задана, поэтому признак
+      // «ещё не размещён раскладкой» — отсутствие id в positioned.
+      // Повторная раскладка размещённого узла вне контракта R14 и ломала
+      // бы согласованность replay при undo/redo.
       const std::vector<ravel::NodeId> live = live_nodes();
       std::vector<ravel::NodeId> candidates;
       for (ravel::NodeId id : live) {
-        if (!g.GetPosition(id).has_value()) {
+        if (std::ranges::find(positioned, id) == positioned.end()) {
           candidates.push_back(id);
         }
       }

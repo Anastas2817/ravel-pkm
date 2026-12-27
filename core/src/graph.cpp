@@ -90,7 +90,7 @@ namespace {
 }  // namespace
 
 NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::string description,
-                         double size) {
+                         double size, Position position) {
   // validate (all checks run before any state mutation)
   if (id >= kMaxEntities) {
     throw DomainError(std::format("Graph::InsertNode id={} exceeds limit {}", id, kMaxEntities));
@@ -104,15 +104,19 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
   if (!IsPositiveFinite(size)) {
     throw DomainError(std::format("Graph::InsertNode id={} invalid size {}", id, size));
   }
+  if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
+    throw DomainError(std::format("Graph::InsertNode id={} non-finite position", id));
+  }
   // Reserve capacity for all node vectors upfront so resize below never allocates.
   ReserveNode(id + 1);
 
   // apply (Dead placeholders for gaps via resize defaults)
   const std::size_t slots = static_cast<std::size_t>(id) + 1;
   nodes_.resize(slots);
-  positions_.resize(slots, std::nullopt);
+  positions_.resize(slots, Position{0.0, 0.0});
   node_states_.resize(slots, LifeState::Dead);
   nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
+  positions_[id] = position;
   node_states_[id] = LifeState::Alive;
   return id;
 }
@@ -233,14 +237,14 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
   return std::nullopt;
 }
 
-std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
+Position Graph::MoveNode(NodeId id, Position pos) {
   // validate
   if (!HasNode(id) || !std::isfinite(pos.x) || !std::isfinite(pos.y)) {
     throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
   }
 
   // apply
-  std::optional<Position> prev_pos = positions_[id];
+  const Position prev_pos = positions_[id];
   positions_[id] = pos;
   return prev_pos;
 }
@@ -399,8 +403,8 @@ void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& aliv
 }
 
 void ValidateSnapshotPositions(const GraphSnapshot& src) {
-  for (const std::optional<Position>& pos : src.positions) {
-    if (pos != std::nullopt && (!std::isfinite(pos->x) || !std::isfinite(pos->y))) {
+  for (const Position& pos : src.positions) {
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.y)) {
       throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
     }
   }
@@ -430,7 +434,7 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
 
   const NodeId node_slots = SlotsNeeded(src.nodes);
   g.nodes_ = std::vector<Node>(node_slots, Node(0, "", "", "", 1.0));
-  g.positions_ = std::vector<std::optional<Position>>(node_slots, std::nullopt);
+  g.positions_ = std::vector<Position>(node_slots, Position{0.0, 0.0});
   g.node_states_ = std::vector<LifeState>(node_slots, LifeState::Dead);
   for (std::size_t i = 0; i < src.nodes.size(); ++i) {
     const Node& node = src.nodes[i];

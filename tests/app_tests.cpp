@@ -163,11 +163,24 @@ TEST(MoveNodeCmd, DoUndoRedo) {
 
   ravel::app::MoveNodeCmd cmd{a, {0.0, 0.0}, {3.5, 4.5}};
   ASSERT_TRUE(chronicle.Execute(cmd, g).has_value());
-  EXPECT_EQ(g.GetPosition(a), std::make_optional(ravel::Position{3.5, 4.5}));
+  EXPECT_EQ(g.GetPosition(a), (ravel::Position{3.5, 4.5}));
 
   ASSERT_TRUE(chronicle.Undo(g).has_value());
-  EXPECT_EQ(g.GetPosition(a), std::make_optional(ravel::Position{1.0, 2.0}));
+  EXPECT_EQ(g.GetPosition(a), (ravel::Position{1.0, 2.0}));
 
   ASSERT_TRUE(chronicle.Redo(g).has_value());
-  EXPECT_EQ(g.GetPosition(a), std::make_optional(ravel::Position{3.5, 4.5}));
+  EXPECT_EQ(g.GetPosition(a), (ravel::Position{3.5, 4.5}));
+}
+
+TEST(MoveNodeCmdTest, DefaultPositionUndoRestoresOriginWithoutThrow) {
+  // Регрессия: раньше MoveNodeCmd делал MoveNode(...).value() и падал с bad_optional_access
+  // на узле с позицией по умолчанию.
+  ravel::Graph g;
+  g.AddNodeType("concept", "#112233", ravel::Shape::rect, "#445566");
+  const ravel::NodeId id = g.AddNode("n", "concept");
+  ravel::app::MoveNodeCmd cmd{id, {}, {5.0, 6.0}};
+  ASSERT_TRUE(cmd.Do(g).has_value());
+  EXPECT_EQ(g.GetPosition(id), (ravel::Position{5.0, 6.0}));
+  ASSERT_TRUE(cmd.Undo(g).has_value());
+  EXPECT_EQ(g.GetPosition(id), (ravel::Position{0.0, 0.0}));
 }
