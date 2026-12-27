@@ -33,8 +33,8 @@ struct Relation {
 };
 
 struct Position {
-  double x_;
-  double y_;
+  double x;
+  double y;
 
   bool operator==(const Position&) const = default;
 };

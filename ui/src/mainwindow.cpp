@@ -161,7 +161,7 @@ void MainWindow::ResyncScene() {
     if (item == nullptr) {
       item = new NodeItem(view.id, QString::fromStdString(view.title),
                           QString::fromStdString(view.type), view.size, rect,
-                          QString::fromStdString(view.color), ShapeToString(view.shape),
+                          QString::fromStdString(view.color), ToString(view.shape),
                           QString::fromStdString(view.frame_color));
       scene_->addItem(item);
       connect(item, &NodeItem::MoveFinished, this, &MainWindow::OnNodeMoved);
@@ -171,7 +171,7 @@ void MainWindow::ResyncScene() {
     }
     node_items_.insert(view.id, item);
     if (view.position.has_value()) {
-      const QPointF target(view.position->x_, view.position->y_);
+      const QPointF target(view.position->x, view.position->y);
       if (item->pos() != target) {
         item->setPos(target);
       }
@@ -184,7 +184,7 @@ void MainWindow::ResyncScene() {
     const QString title = QString::fromStdString(view.title);
     const QString type = QString::fromStdString(view.type);
     if (item->title() != title || item->GetType() != type) {
-      item->Change(title, type, QString::fromStdString(view.color), ShapeToString(view.shape),
+      item->Change(title, type, QString::fromStdString(view.color), ToString(view.shape),
                    QString::fromStdString(view.frame_color));
     }
   }
@@ -204,7 +204,7 @@ void MainWindow::ResyncScene() {
     RelationItem* rel = old_rels.take(view.id);
     if (rel == nullptr) {
       rel = new RelationItem(view.id, view.from, view.to, QString::fromStdString(view.color),
-                             ArrowToString(view.arrow), view.symmetric);
+                             ToString(view.arrow), view.symmetric);
       scene_->addItem(rel);
     }
     relation_items_.insert(view.id, rel);
@@ -215,7 +215,7 @@ void MainWindow::ResyncScene() {
     }
     const QString rel_type = QString::fromStdString(view.type);
     if (rel->GetType() != rel_type) {
-      rel->Change(rel_type, QString::fromStdString(view.color), ArrowToString(view.arrow),
+      rel->Change(rel_type, QString::fromStdString(view.color), ToString(view.arrow),
                   view.symmetric);
     }
   }

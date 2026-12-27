@@ -4,8 +4,6 @@
 
 #include "storage.hpp"
 
-#include "graph.hpp"
-
 #include <algorithm>
 
 #include <nlohmann/json.hpp>
@@ -100,8 +98,8 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   for (const auto& pos : g.positions) {
     if (pos != std::nullopt) {
       json obj;
-      obj["x"] = pos->x_;
-      obj["y"] = pos->y_;
+      obj["x"] = pos->x;
+      obj["y"] = pos->y;
       j["positions"].push_back(obj);
     } else {
       j["positions"].push_back(nullptr);

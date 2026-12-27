@@ -71,7 +71,7 @@ QColor AddNodeTypeDialog::frame_color() const {
 }
 
 Shape AddNodeTypeDialog::shape() const {
-  return ShapeFromString((shape_->currentText()).toStdString());
+  return ParseShape((shape_->currentText()).toStdString());
 }
 
 }  // namespace ravel::ui

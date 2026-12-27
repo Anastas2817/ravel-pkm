@@ -222,7 +222,7 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
   // validate
-  if (!HasNode(id) || !std::isfinite(pos.x_) || !std::isfinite(pos.y_)) {
+  if (!HasNode(id) || !std::isfinite(pos.x) || !std::isfinite(pos.y)) {
     throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
   }
 
@@ -407,7 +407,7 @@ void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& aliv
 
 void ValidateSnapshotPositions(const GraphSnapshot& src) {
   for (const std::optional<Position>& pos : src.positions) {
-    if (pos != std::nullopt && (!std::isfinite(pos->x_) || !std::isfinite(pos->y_))) {
+    if (pos != std::nullopt && (!std::isfinite(pos->x) || !std::isfinite(pos->y))) {
       throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
     }
   }
@@ -468,12 +468,11 @@ GraphSnapshot Graph::ToSnapshot() const {
   dest.next_id_relation = next_id_relation_;
   for (const auto& [name, type] : ontology_.ontology_node()) {
     dest.ontology_node.try_emplace(
-        name, NodeTypeSnapshot{type.color, ShapeToString(type.shape), type.frame_color});
+        name, NodeTypeSnapshot{type.color, ToString(type.shape), type.frame_color});
   }
   for (const auto& [name, type] : ontology_.ontology_relation()) {
-    dest.ontology_relation.try_emplace(
-        name, RelationTypeSnapshot{type.color, ArrowToString(type.arrow), type.symmetric,
-                                   type.transitive});
+    dest.ontology_relation.try_emplace(name, RelationTypeSnapshot{type.color, ToString(type.arrow),
+                                                                  type.symmetric, type.transitive});
   }
 
   for (NodeId i = 0; i < next_id_node_; ++i) {

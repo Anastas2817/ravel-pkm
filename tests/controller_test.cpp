@@ -298,8 +298,8 @@ TEST_F(ControllerIoTest, AddNodeStoresExplicitPosition) {
   const std::vector<ravel::app::NodeView> nodes = c.Nodes();
   ASSERT_EQ(nodes.size(), 1);
   ASSERT_TRUE(nodes.front().position.has_value());
-  EXPECT_DOUBLE_EQ(nodes.front().position->x_, 3.5);
-  EXPECT_DOUBLE_EQ(nodes.front().position->y_, -2.0);
+  EXPECT_DOUBLE_EQ(nodes.front().position->x, 3.5);
+  EXPECT_DOUBLE_EQ(nodes.front().position->y, -2.0);
 }
 
 TEST_F(ControllerIoTest, NodesReturnsLiveNodesInAscendingIdOrder) {
