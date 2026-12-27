@@ -1,8 +1,9 @@
 #ifndef RAVEL_CORE_INCLUDE_ONTOLOGY_HPP_
 #define RAVEL_CORE_INCLUDE_ONTOLOGY_HPP_
 
+#include "domain_error.hpp"
+#include "graphsnapshot.hpp"
 #include "types.hpp"
-#include "validation.hpp"
 
 #include <map>
 #include <string>

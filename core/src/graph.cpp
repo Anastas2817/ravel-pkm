@@ -1,7 +1,10 @@
 #include "graph.hpp"
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <format>
+#include <unordered_set>
 
 namespace ravel {
 
@@ -78,15 +81,23 @@ void Graph::ReserveAccess(NodeId from, NodeId to) {
   }
 }
 
+namespace {
+
+[[nodiscard]] inline bool IsPositiveFinite(double size) {
+  return size > 0 && std::isfinite(size);
+}
+
+}  // namespace
+
 NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
   // validate
   if (!ontology_.HasNodeType(type)) {
     throw DomainError("Graph::AddNode non-existent type");
   }
-  if (!IsValidSize(size)) {
+  if (!IsPositiveFinite(size)) {
     throw DomainError("Graph::AddNode non-positive size");
   }
-  if (!IsValidCounter(next_id_node_ + 1, kMaxEntities)) {
+  if (next_id_node_ + 1 > kMaxEntities) {
     throw DomainError(std::format("Graph::AddNode id > {}", kMaxEntities));
   }
   ReserveNode(next_id_node_);
@@ -112,7 +123,7 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
   if (!ontology_.HasNodeType(type)) {
     throw DomainError("Graph::ChangeNode non-existent type");
   }
-  if (!IsValidSize(size)) {
+  if (!IsPositiveFinite(size)) {
     throw DomainError("Graph::ChangeNode non-positive/inf size");
   }
 
@@ -141,7 +152,7 @@ RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::str
   if (!HasNode(to)) {
     throw DomainError("Graph::AddRelation non-existent node to");
   }
-  if (!IsValidCounter(next_id_relation_ + 1, kMaxEntities)) {
+  if (next_id_relation_ + 1 > kMaxEntities) {
     throw DomainError(std::format("Graph::AddRelation id > {}", kMaxEntities));
   }
   const auto access_it = access_.find(from);
@@ -211,7 +222,7 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
 
 std::optional<Position> Graph::MoveNode(NodeId id, Position pos) {
   // validate
-  if (!HasNode(id) || !IsValidPosition(pos.x_, pos.y_)) {
+  if (!HasNode(id) || !std::isfinite(pos.x_) || !std::isfinite(pos.y_)) {
     throw DomainError("Graph::MoveNode non-existent Node or move to nan/inf");
   }
 
@@ -325,6 +336,84 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
     }
   }
 }
+
+namespace {
+
+void ValidateSnapshotCounters(const GraphSnapshot& src, std::uint64_t max_entities) {
+  if (src.next_id_node > max_entities) {
+    throw std::runtime_error(
+        std::format("Graph::FromSnapshot next_id_node > limit = {}", max_entities));
+  }
+  if (src.next_id_relation > max_entities) {
+    throw std::runtime_error(
+        std::format("Graph::FromSnapshot next_id_relation > limit = {}", max_entities));
+  }
+}
+
+void ValidateSnapshotStructure(const GraphSnapshot& src) {
+  if (src.next_id_node == 0 &&
+      (!src.nodes.empty() || src.next_id_relation != 0 || !src.relations.empty())) {
+    throw std::runtime_error("Graph::FromSnapshot Graph with next_id_node = 0 has nodes/relations");
+  }
+  if (src.next_id_relation == 0 && !src.relations.empty()) {
+    throw std::runtime_error("Graph::FromSnapshot Graph with next_id_relation = 0 has relations");
+  }
+  if (src.nodes.size() != src.positions.size()) {
+    throw std::runtime_error("Graph::FromSnapshot positions size != nodes size");
+  }
+}
+
+using LiveNodeIds = std::unordered_set<NodeId>;
+
+LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src) {
+  LiveNodeIds alive_nodes;
+  for (const Node& node : src.nodes) {
+    if (!src.ontology_node.contains(node.type)) {
+      throw std::runtime_error("Graph::FromSnapshot node with non-existent type");
+    }
+    if (!alive_nodes.insert(node.id).second) {
+      throw std::runtime_error("Graph::FromSnapshot node with repeated id");
+    }
+    if (node.id >= src.next_id_node) {
+      throw std::runtime_error("Graph::FromSnapshot node with id >= next_id");
+    }
+    if (!IsPositiveFinite(node.size)) {
+      throw std::runtime_error("Graph::FromSnapshot node with non-positive/nan/inf size");
+    }
+  }
+  return alive_nodes;
+}
+
+void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& alive_nodes) {
+  std::unordered_set<RelationId> alive_relations;
+  for (const Relation& relation : src.relations) {
+    if (!src.ontology_relation.contains(relation.type)) {
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent type");
+    }
+    if (!alive_nodes.contains(relation.from)) {
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent from");
+    }
+    if (!alive_nodes.contains(relation.to)) {
+      throw std::runtime_error("Graph::FromSnapshot relation with non-existent to");
+    }
+    if (!alive_relations.insert(relation.id).second) {
+      throw std::runtime_error("Graph::FromSnapshot relation with repeated id");
+    }
+    if (relation.id >= src.next_id_relation) {
+      throw std::runtime_error("Graph::FromSnapshot relation with id >= next_id");
+    }
+  }
+}
+
+void ValidateSnapshotPositions(const GraphSnapshot& src) {
+  for (const std::optional<Position>& pos : src.positions) {
+    if (pos != std::nullopt && (!std::isfinite(pos->x_) || !std::isfinite(pos->y_))) {
+      throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
+    }
+  }
+}
+
+}  // namespace
 
 Graph Graph::FromSnapshot(const GraphSnapshot& src) {
   // validate

@@ -28,9 +28,9 @@
 #include "command.hpp"
 #include "controller.hpp"
 #include "graph.hpp"
+#include "graphsnapshot.hpp"
 #include "storage.hpp"
 #include "temp_dir.hpp"
-#include "validation.hpp"
 
 #include <algorithm>
 #include <cstddef>

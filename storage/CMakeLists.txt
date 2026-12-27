@@ -42,8 +42,9 @@ endif()
 
 add_library(ravel::storage ALIAS ravel_storage)
 
-# nlohmann/json — header-only; ravel::core нужен самим исходникам storage
-# (storage.hpp включает graph.hpp), поэтому связь PUBLIC, а не INTERFACE:
+# nlohmann/json — header-only; ravel::core нужен исходникам storage
+# (storage.cpp включает graph.hpp, публичный storage.hpp — только graphsnapshot.hpp),
+# поэтому связь PUBLIC, а не INTERFACE:
 # INTERFACE-зависимости не попадают в include-пути собственной компиляции цели.
 target_link_libraries(ravel_storage PUBLIC ravel::core nlohmann_json::nlohmann_json)
 

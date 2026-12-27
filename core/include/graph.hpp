@@ -1,8 +1,9 @@
 #ifndef RAVEL_CORE_INCLUDE_GRAPH_HPP_
 #define RAVEL_CORE_INCLUDE_GRAPH_HPP_
 
+#include "domain_error.hpp"
+#include "graphsnapshot.hpp"
 #include "ontology.hpp"
-#include "validation.hpp"
 
 #include <concepts>
 #include <cstdint>
@@ -18,47 +19,14 @@
 
 namespace ravel {
 
-using NodeId = std::uint64_t;
-using RelationId = std::uint64_t;
-
-/// Plain node data; Graph enforces domain invariants.
-struct Node {
-  bool operator==(const Node&) const = default;
-
-  NodeId id = 0;
-  std::string title;
-  std::string type;
-  std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
-  double size = 1;
-};
-
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
-
-/// Plain relation data; Graph enforces domain invariants.
-struct Relation {
-  bool operator==(const Relation&) const = default;
-
-  RelationId id = 0;
-  NodeId from = 0;
-  NodeId to = 0;
-  std::string type;
-  std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
-};
 
 template <typename Fn>
 concept LiveRelationCallback =
     std::invocable<Fn&, const Relation&> &&
     std::convertible_to<std::invoke_result_t<Fn&, const Relation&>, bool>;
-
-/// Scene coordinates; Graph rejects non-finite values.
-struct Position {
-  double x_;
-  double y_;
-
-  bool operator==(const Position&) const = default;
-};
 
 enum class LifeState : std::uint8_t {
   Dead,        ///< Historical snapshot gap; cannot be restored.

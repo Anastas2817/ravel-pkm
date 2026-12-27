@@ -26,7 +26,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 │  источник мутаций                           │
 ├─────────────────────────────────────────────┤
 │  Core (чистый C++23, без Qt)                │
-│  Graph · Ontology · DTO/validation ·        │
+│  Graph · Ontology · DTO · snapshots ·       │
 │  Layout (план) · Algorithms                 │
 ├─────────────────────────────────────────────┤
 │  Storage                                    │
@@ -76,11 +76,10 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 |---|---|---|---|
 | `Graph` | Core | хранить модель предметной области и поддерживать корректное состояние карты знаний | реализован |
 | `Ontology` | Core | владеть словарями типов и поддерживать их локальные инварианты | реализован |
-| `GraphSnapshot` | Core | переносить состояние Graph между слоями без знания формата | реализован |
-| `Position` | Core | DTO координат узла; `positions_` параллелен `nodes_` (ADR-003) | реализован |
+| `GraphSnapshot` и DTO (`Node`, `Relation`, `Position`) | Core | переносить состояние Graph между слоями без знания формата; объявлены в `core/include/graphsnapshot.hpp` | реализован |
+| `DomainError` | Core | типизировать доменные ошибки мутаций (`std::invalid_argument` наследник, `core/include/domain_error.hpp`) | реализован |
 | `Layout` | Core | преобразовывать граф в пространственную раскладку — выдавать координаты | запланирован (этап 3) |
 | `Algorithms` | Core | анализировать структуру Graph: циклы и перегруженные хабы (read-only подсказки, R20) | реализован |
-| `validation` (`ValidateSnapshot*`, `DomainError`) | Core | проверять структуру и счётчики `GraphSnapshot` при загрузке, типизировать доменные ошибки мутаций (выделено в `75d6efc`) | реализован |
 | `JsonStorage` | Storage | сериализация/десериализация, валидация формата и версии | реализован (потоки) |
 | `Controller` | App | обслуживать сценарии пользователя: мутации карты через команды (онтология вне летописи), чтение через DTO, Open/Save/SaveAs | реализован (этап 2; команды — досрочно): 6 команд, undo/redo в UI; Change*/Find* — команды и DTO-запросы, no-op гварды сняты (переходное состояние R15 закрыто) |
 | `Command` + `CommandChronicle` | App | оформлять мутации с откатом; летопись с курсором (один вектор + bookmark, не два стека) | реализован: 6 команд, undo/redo подключены к UI досрочно (недели 5 и 9 закрыты) |
@@ -92,6 +91,8 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 ### 2.1. GraphSnapshot и проверяемая фабрика
 
 Разбор формата (JSON) и восстановление модели разведены: `JsonStorage` понимает только байты и потоки, `Graph::FromSnapshot` — только семантику и сам отклоняет некорректные данные. `format_version` намеренно не входит в снимок. Полный разбор и отвергнутые альтернативы (friend-фабрика, `GraphSource`) — [implementation.md](implementation.md) R11; дублирование намеренно устранено (§4).
+
+Отдельного модуля `validation` нет: проверки структуры, счётчиков и позиций снимка локальны для `graph.cpp` (внутри `FromSnapshot`), проверки определений типов и цветов — для `ontology.cpp`, а `DomainError` вынесен в самодостаточный `domain_error.hpp`. Базовые DTO (`Node`, `Relation`, `Position`) и snapshot-структуры живут в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
 
 ### 2.2. JsonStorage без интерфейса IStorage
 
@@ -125,10 +126,10 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 ```
 ravel-pkm/
-├── core/            # чистый C++23: Graph, Ontology, DTO, валидация, алгоритмы
-│   ├── include/     # graph.hpp, ontology.hpp, types.hpp, validation.hpp,
-│                    # algorithms.hpp
-│   └── src/         # graph.cpp, ontology.cpp, validation.cpp, algorithms.cpp
+├── core/            # чистый C++23: Graph, Ontology, DTO, алгоритмы
+│   ├── include/     # graph.hpp, ontology.hpp, types.hpp, graphsnapshot.hpp,
+│                    # domain_error.hpp, algorithms.hpp
+│   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp
 ├── app/             # команды (command.hpp, header-only), CommandChronicle, Controller
 │   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
 │   └── src/         # controller.cpp
@@ -160,7 +161,7 @@ ravel-pkm/
 Чек-лист — рабочий инструмент ревью: каждый пункт либо «✅ соблюдается» с
 доказательством, либо «⚠️ осознанное отклонение» со ссылкой на обоснование,
 либо «❌ нарушение → действие». Статусы — на текущее состояние репозитория
-(сверено с кодом 2026-12-25; расхождения правились по обе стороны — текст
+(сверено с кодом 2026-12-27; расхождения правились по обе стороны — текст
 под код и код под текст).
 
 ### SRP — единственная ответственность
@@ -168,7 +169,7 @@ ravel-pkm/
 - [x] **Ядро не смешивает модель с сериализацией.** `Graph` хранит и валидирует
       состояние карты, `Ontology` — словарь типов; формат файла знает только
       `JsonStorage`. Граница — DTO `GraphSnapshot`
-      (`core/include/validation.hpp`, `storage/include/storage.hpp`).
+      (`core/include/graphsnapshot.hpp`, `storage/include/storage.hpp`).
 - [x] **DTO не содержат доменного поведения.** `Node`, `Relation`, `Position`,
       `NodeType`, `RelationType` — публичные поля и `operator==`; конструкторов
       с валидацией и геттеров нет. Инварианты поддерживают владельцы `Graph`
@@ -244,7 +245,8 @@ ravel-pkm/
       (`Save`/`Load`) + константа версии. Ничего лишнего.
 - [x] **`Ontology` имеет отдельный узкий интерфейс справочника.** `Graph`
       делегирует операции с типами, не открывая изменяемые словари наружу;
-      клиенты чтения получают только `const&` (implementation.md R23).
+      чтение возвращает словари по значению (размер мал, зато нет связывания
+      времени жизни ссылок, implementation.md R23).
 - [x] **Концепты узкие:** `LiveNodeCallback` требует только
       `Fn(const Node&) -> bool`, не тащит в себя зависимостей от `Graph`.
 - [ ] **`Graph` — «толстый» интерфейс (~30+ публичных методов).**
@@ -262,8 +264,9 @@ ravel-pkm/
       о низших. Проверяется автоматически: CI-цель `core` собирается без Qt
       (`.github/workflows/ci.yml`).
 - [x] **Storage зависит от DTO, а не от `Graph`.** `JsonStorage` работает с
-      `GraphSnapshot` — инверсия выполнена правильно (деталь зависит от
-      абстракции данных, а не ядро от формата).
+      `GraphSnapshot` из `graphsnapshot.hpp` (`storage.hpp` включает только его) —
+      инверсия выполнена правильно (деталь зависит от абстракции данных,
+      а не ядро от формата).
 - [ ] **UI зависит от конкретного `Controller`.** ⚠️ Приемлемо сейчас
       (один контроллер, headless-тесты `controller_test.cpp` покрывают слой
       без UI). При появлении второго сценария (CLI, скрипты) — ввести

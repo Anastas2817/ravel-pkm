@@ -60,6 +60,11 @@ class RelationType {
   +symmetric / transitive : bool
 }
 
+class DomainError <<exception>> {
+  + наследник std::invalid_argument
+  + domain_error.hpp
+}
+
 class GraphSnapshot {
   +ontology_node : map<string, NodeTypeSnapshot>
   +ontology_relation : map<string, RelationTypeSnapshot>
@@ -83,15 +88,19 @@ Ontology *-- RelationType
 Graph *-- Position : positions_
 Graph ..> GraphSnapshot : ToSnapshot
 GraphSnapshot ..> Graph : FromSnapshot
+Graph ..> DomainError : бросает
+Ontology ..> DomainError : бросает
 Node ..> NodeType : type по имени
 Relation ..> RelationType : type по имени
 
 legend bottom
-  Обязанности: Graph — единственный владелец
-  инвариантов модели; Node/Relation/Position — DTO
-  (публичные данные + operator==, без логики);
-  NodeType/RelationType — неизменяемые после
-  создания (R8, «тип отстаивает своё»);
+  Обязанности: Graph — владелец инвариантов карты,
+  Ontology — словарей типов; Node/Relation/Position —
+  DTO (публичные данные + operator==, без логики).
+  DTO и GraphSnapshot объявлены в graphsnapshot.hpp,
+  DomainError — в domain_error.hpp. Отдельного модуля
+  validation нет: снимок проверяют локальные проверки
+  внутри Graph::FromSnapshot и Ontology::FromSnapshot.
   GraphSnapshot — нейтральные данные для переноса
   состояния между слоями (без знания формата).
 
@@ -101,7 +110,7 @@ legend bottom
   возврат — объединение удалённых id (поверхность
   undo для RestoreRelations, R20-смежное решение).
 
-  Инварианты (Graph и только Graph их обеспечивает,
+  Инварианты (карта — Graph, словари — Ontology;
   FromSnapshot обязан отклонять нарушения):
   1. Id не переиспользуются; nodes_[id] и relations_[id] адресуются напрямую, без смещения (id от 0).
   2. access_ — индекс живых инцидентных рёбер: у живого ребра его id в access_[from] и access_[to];
