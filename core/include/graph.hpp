@@ -130,12 +130,18 @@ class Graph {
     (void)Delete({}, ids);
   }
 
-  /// Restores soft-deleted nodes during undo; call before RestoreRelations.
-  /// @pre Every id is Restorable. Violations are debug assertions.
-  void RestoreNodes(std::vector<NodeId> ids);
-  /// Restores soft-deleted relations during undo.
-  /// @pre Every id is Restorable and both endpoints are alive. Violations are debug assertions.
-  void RestoreRelations(std::vector<RelationId> ids);
+  /// Restores soft-deleted nodes and relations as one undo step; restores nodes before relations.
+  /// Duplicate ids are accepted; every id must be Restorable.
+  /// A relation endpoint must already be alive or listed in node_ids.
+  /// @throws DomainError if any id or relation endpoint violates these rules; nothing is restored
+  /// then.
+  void Restore(const std::vector<NodeId>& node_ids, const std::vector<RelationId>& rel_ids);
+  void RestoreNodes(const std::vector<NodeId>& ids) {
+    Restore(ids, {});
+  }
+  void RestoreRelations(const std::vector<RelationId>& ids) {
+    Restore({}, ids);
+  }
 
   /// Visits live nodes in ascending id order; returning false stops iteration.
   /// @pre The callback does not mutate this Graph.

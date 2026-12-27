@@ -282,31 +282,32 @@ void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
   }
 }
 
-void Graph::RestoreNodes(std::vector<NodeId> ids) {
-  // validate ([[maybe_unused]] keeps Release warning-free when asserts compile out)
-  const std::set<NodeId> unique(ids.begin(), ids.end());
-  for ([[maybe_unused]] const NodeId id : unique) {
-    assert(id < next_id_node_);
-    assert(node_states_[id] == LifeState::Restorable);
+void Graph::Restore(const std::vector<NodeId>& node_ids, const std::vector<RelationId>& rel_ids) {
+  // validate
+  std::set<NodeId> unique_n;
+  for (const NodeId id : node_ids) {
+    if (id >= node_states_.size() || node_states_[id] != LifeState::Restorable) {
+      throw DomainError("Graph::Restore non-Restorable Node");
+    }
+    unique_n.insert(id);
+  }
+  const auto available = [this, &unique_n](NodeId id) {
+    return HasNode(id) || unique_n.contains(id);
+  };
+  std::set<RelationId> unique_r;
+  for (const RelationId id : rel_ids) {
+    if (id >= relation_states_.size() || relation_states_[id] != LifeState::Restorable) {
+      throw DomainError("Graph::Restore non-Restorable Relation");
+    }
+    if (!available(relations_[id].from) || !available(relations_[id].to)) {
+      throw DomainError("Graph::Restore Relation endpoint is not alive");
+    }
+    unique_r.insert(id);
   }
 
-  // apply
-  for (const NodeId id : unique) {
-    node_states_[id] = LifeState::Alive;
-  }
-}
-
-void Graph::RestoreRelations(std::vector<RelationId> ids) {
-  // validate ([[maybe_unused]] keeps Release warning-free when asserts compile out)
-  const std::set<RelationId> unique(ids.begin(), ids.end());
-  for ([[maybe_unused]] const RelationId id : unique) {
-    assert(id < next_id_relation_);
-    assert(relation_states_[id] == LifeState::Restorable);
-    assert(HasNode(relations_[id].from));
-    assert(HasNode(relations_[id].to));
-  }
+  // prepare access_ before touching any state so a failed allocation leaves the graph unchanged
   std::set<NodeId> missing_access;
-  for (const RelationId id : unique) {
+  for (const RelationId id : unique_r) {
     const NodeId from = relations_[id].from;
     const NodeId to = relations_[id].to;
     if (!access_.contains(from)) {
@@ -317,7 +318,7 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
     }
   }
   try {
-    for (const RelationId id : unique) {
+    for (const RelationId id : unique_r) {
       ReserveAccess(relations_[id].from, relations_[id].to);
     }
   } catch (...) {
@@ -327,8 +328,11 @@ void Graph::RestoreRelations(std::vector<RelationId> ids) {
     throw;
   }
 
-  // apply
-  for (const RelationId id : unique) {
+  // apply (capacity is already reserved, so push_back does not allocate)
+  for (const NodeId id : unique_n) {
+    node_states_[id] = LifeState::Alive;
+  }
+  for (const RelationId id : unique_r) {
     relation_states_[id] = LifeState::Alive;
     access_[relations_[id].from].push_back(id);
     if (relations_[id].to != relations_[id].from) {

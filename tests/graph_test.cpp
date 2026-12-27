@@ -290,7 +290,7 @@ TEST(GraphFromSnapshot, HistoricalDeadSlotCannotBeRestored) {
   Graph g = Graph::FromSnapshot(src);
 
   ASSERT_FALSE(g.HasNode(0));
-  EXPECT_DEBUG_DEATH(g.RestoreNodes({0}), "Restorable");
+  EXPECT_THROW(g.RestoreNodes({0}), ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
@@ -300,7 +300,7 @@ TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
   Graph g = Graph::FromSnapshot(src);
 
   ASSERT_FALSE(g.HasRelation(0));
-  EXPECT_DEBUG_DEATH(g.RestoreRelations({0}), "Restorable");
+  EXPECT_THROW(g.RestoreRelations({0}), ravel::DomainError);
 }
 
 TEST(GraphFromSnapshot, NextLessThanMaxId) {
@@ -1010,6 +1010,76 @@ TEST(GraphRestoreNodes, PositionSurvivesDeleteRestore) {
   g.RestoreNodes({b});
   EXPECT_EQ(g.GetPosition(b).value(), ravel::Position(42.0, -7.5));
   EXPECT_TRUE(g.SessionEqual(before));  // вся сессия, включая positions_, вернулась
+}
+
+TEST(GraphRestore, UnifiedRestoreRestoresBatchWithoutManualOrder) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("A", "model");
+  const NodeId b = g.AddNode("B", "model");
+  [[maybe_unused]] const RelationId r = g.AddRelation(a, b, "is_a");
+  const Graph before = g;
+
+  const std::vector<RelationId> deleted_rels = g.Delete({a, b}, {});
+  ASSERT_FALSE(g.HasNode(a));
+  ASSERT_FALSE(g.HasRelation(r));
+
+  g.Restore({b, a, b}, deleted_rels);  // duplicates accepted; nodes restored internally first
+  EXPECT_TRUE(g.SessionEqual(before));
+}
+
+TEST(GraphRestore, DelegatesThrowDomainErrorOnInvalidOrAliveIds) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("A", "model");
+  const NodeId b = g.AddNode("B", "model");
+  const RelationId r = g.AddRelation(a, b, "is_a");
+
+  EXPECT_THROW(g.RestoreNodes({999999}), ravel::DomainError);
+  EXPECT_THROW(g.RestoreRelations({999999}), ravel::DomainError);
+  EXPECT_THROW(g.RestoreNodes({a}), ravel::DomainError);      // already Alive
+  EXPECT_THROW(g.RestoreRelations({r}), ravel::DomainError);  // already Alive
+}
+
+TEST(GraphRestore, InvalidIdInBatchRestoresNothing) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("A", "model");
+  const NodeId b = g.AddNode("B", "model");
+  [[maybe_unused]] const RelationId r = g.AddRelation(a, b, "is_a");
+
+  g.DeleteNodes({a});
+  const Graph after_delete = g;
+
+  // a is valid and Restorable, but the bad relation id must reject the whole batch.
+  EXPECT_THROW(g.Restore({a}, {999999}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
+  EXPECT_FALSE(g.HasNode(a));
+
+  // Mixing Restorable a with Alive b is rejected atomically as well.
+  EXPECT_THROW(g.Restore({a, b}, {}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
+}
+
+TEST(GraphRestore, RelationEndpointMustBeAliveOrInSameBatch) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("A", "model");
+  const NodeId b = g.AddNode("B", "model");
+  const RelationId r = g.AddRelation(a, b, "is_a");
+  const Graph before = g;
+
+  g.DeleteNodes({a});  // r cascades to Restorable, endpoint a is not Alive
+  const Graph after_delete = g;
+  EXPECT_THROW(g.RestoreRelations({r}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
+
+  g.Restore({a}, {r});  // endpoint supplied in the same batch -> valid
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 namespace {

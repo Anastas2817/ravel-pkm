@@ -85,8 +85,7 @@ struct DeleteCmd {
     return {};
   }
   CommandResult Undo(ravel::Graph& g) const {
-    g.RestoreNodes(node_ids);
-    g.RestoreRelations(deleted_relations);
+    g.Restore(node_ids, deleted_relations);
     return {};
   }
 };
