@@ -32,6 +32,9 @@ TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
   EXPECT_EQ(g.NodeSlotCount(), id + 1);
 
   EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), ravel::DomainError);
+  EXPECT_THROW(
+      g.AddNode("Математика", "model", "царица наук", std::numeric_limits<double>::infinity()),
+      ravel::DomainError);
   EXPECT_TRUE(g.SessionEqual(before));
 }
 
@@ -1168,21 +1171,40 @@ TEST(GraphValidation, InvalidChangesLeaveEntitiesUnchanged) {
   EXPECT_THROW((void)g.ChangeRelation(42, "rt", "description"), ravel::DomainError);
   EXPECT_THROW((void)g.ChangeNode(id, "n", "missing", "", 1), ravel::DomainError);
   EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", 0), ravel::DomainError);
+  EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", std::numeric_limits<double>::infinity()),
+               ravel::DomainError);
   EXPECT_THROW((void)g.ChangeRelation(rid, "missing", "description"), ravel::DomainError);
   EXPECT_TRUE(g.SessionEqual(before));
 }
 
-TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
+TEST(GraphValidation, DirectChangesAndNoOpsCoverEveryField) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddNodeType("other_nt", "#112234", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  g.AddRelationType("other_rt", "#112234", ravel::Arrow::solid, false, true);
   const auto id = g.AddNode("n", "nt", "description", 2);
   const auto rid = g.AddRelation(id, id, "rt", "relation description");
 
-  const auto node = g.ChangeNode(id, "n", "nt", "description", 2);
-  EXPECT_EQ(node, g.GetNode(id));
-  const auto relation = g.ChangeRelation(rid, "rt", "relation description");
-  EXPECT_EQ(relation, g.GetRelation(rid));
+  Node previous = g.ChangeNode(id, "renamed", "nt", "description", 2);
+  EXPECT_EQ(previous.title, "n");
+  EXPECT_EQ(g.ChangeNode(id, "renamed", "nt", "description", 2), g.GetNode(id));
+  previous = g.ChangeNode(id, "renamed", "other_nt", "description", 2);
+  EXPECT_EQ(previous.type, "nt");
+  EXPECT_EQ(g.ChangeNode(id, "renamed", "other_nt", "description", 2), g.GetNode(id));
+  previous = g.ChangeNode(id, "renamed", "other_nt", "changed", 2);
+  EXPECT_EQ(previous.description, "description");
+  EXPECT_EQ(g.ChangeNode(id, "renamed", "other_nt", "changed", 2), g.GetNode(id));
+  previous = g.ChangeNode(id, "renamed", "other_nt", "changed", 3);
+  EXPECT_EQ(previous.size, 2);
+  EXPECT_EQ(g.ChangeNode(id, "renamed", "other_nt", "changed", 3), g.GetNode(id));
+
+  Relation previous_relation = g.ChangeRelation(rid, "other_rt", "relation description");
+  EXPECT_EQ(previous_relation.type, "rt");
+  EXPECT_EQ(g.ChangeRelation(rid, "other_rt", "relation description"), g.GetRelation(rid));
+  previous_relation = g.ChangeRelation(rid, "other_rt", "changed");
+  EXPECT_EQ(previous_relation.description, "relation description");
+  EXPECT_EQ(g.ChangeRelation(rid, "other_rt", "changed"), g.GetRelation(rid));
 }
 
 TEST(GraphFromSnapshot, EntityIdAtLimitRejectedWithoutAllocation) {

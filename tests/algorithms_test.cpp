@@ -35,6 +35,12 @@ TEST(FindCycleHints, AcyclicGraphReturnsEmpty) {
   EXPECT_TRUE(FindCycleHints(MakeAcyclic()).empty());
 }
 
+TEST(FindCycleHints, DeclaredTypeWithoutRelationsReturnsEmpty) {
+  Graph g;
+  g.AddRelationType("is_a", "#3ba895", ravel::Arrow::solid, false, true);
+  EXPECT_TRUE(FindCycleHints(g).empty());
+}
+
 TEST(FindCycleHints, TriangleYieldsSingleHintInTraversalOrder) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");

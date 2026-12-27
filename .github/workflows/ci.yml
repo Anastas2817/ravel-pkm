@@ -189,7 +189,7 @@ jobs:
   # Покрытие строк core/storage/app и ветвей core + гейты. --coverage =
   # -fprofile-arcs -ftest-coverage (gcov) для компиляции и линковки. Отчёт и
   # гейты — gcovr; фильтр ограничивает отчёт нашими исходниками (без gtest/_deps).
-  # Порог 95 — минимум строк core/storage/app, порог 85 — ветвей core.
+  # Порог 95 — минимум строк core/storage/app, порог 86 — ветвей core.
   coverage:
     name: coverage (Ubuntu · GCC · gcovr)
     runs-on: ubuntu-latest
@@ -241,7 +241,7 @@ jobs:
           --txt --print-summary
           --exclude-throw-branches
           --exclude-unreachable-branches
-          --fail-under-branch=85
+          --fail-under-branch=86
 
   # Статический анализ. Пин pip clang-tidy==19.1.0.1 = локальный бинарь
   # в .tidy-venv (правило: компилятор автора ≠ компилятору CI лечится
