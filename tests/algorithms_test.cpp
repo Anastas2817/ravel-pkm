@@ -157,9 +157,11 @@ TEST(GraphResolveRelationId, LookupValidationAndEmptyMatch) {
   EXPECT_EQ(g.ResolveRelationId(a, a, "is_a"), std::nullopt);
 
   g.DeleteNodes({b});
+  const Graph after_delete = g;
   EXPECT_THROW(g.ResolveRelationId(a, b, "is_a"), ravel::DomainError);
   EXPECT_THROW(g.ResolveRelationId(b, a, "is_a"), ravel::DomainError);
   EXPECT_THROW(g.ResolveRelationId(a, a, "unknown"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
 }
 
 namespace {

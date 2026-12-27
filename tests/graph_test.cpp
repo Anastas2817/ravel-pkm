@@ -22,14 +22,17 @@ TEST(GraphAddNode, CreatesZeroIdAndBumpsCounter) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
   const NodeId id = g.AddNode("Вещественная прямая", "model");
+  const Graph before = g;
   EXPECT_THROW(g.AddNode("Сложение", "function"),
                ravel::DomainError);  // инвариант 5: тип есть в словаре
+  EXPECT_TRUE(g.SessionEqual(before));
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasNode(id));
   EXPECT_EQ(g.GetNode(id).type, "model");
   EXPECT_EQ(g.NodeSlotCount(), id + 1);
 
   EXPECT_THROW(g.AddNode("Математика", "model", "царица наук", -467.0), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphAddNode, DirectSlotAndOutOfRangeReads) {
@@ -69,6 +72,7 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
   NodeId from = g.AddNode("Признак Дирихле", "model");
   NodeId to = g.AddNode("Признак Лейбница", "model");
   const RelationId id = g.AddRelation(from, to, "has_special_case");
+  const Graph before = g;
 
   EXPECT_THROW(g.AddRelation(from, 3, "has_special_case"),
                ravel::DomainError);  // инвариант 4: from и to существуют
@@ -76,6 +80,7 @@ TEST(GraphAddRelation, CreatesZeroIdAccessEntryAndBumpsCounter) {
                ravel::DomainError);  // инвариант 4: from и to существуют
   EXPECT_THROW(g.AddRelation(from, to, "is_a"),
                ravel::DomainError);  // инвариант  5: тип есть в словаре
+  EXPECT_TRUE(g.SessionEqual(before));
 
   EXPECT_EQ(id, 0);
   EXPECT_TRUE(g.HasRelation(id));
@@ -108,11 +113,13 @@ TEST(GraphDeleteNodes, DeleteAccess) {
   const RelationId id1 = g.AddRelation(from, to1, "has_special_case");
   const RelationId id2 = g.AddRelation(from, to2, "has_special_case");
   g.DeleteNodes({from});
+  const Graph after_delete = g;
   EXPECT_FALSE(g.HasNode(from));
   EXPECT_FALSE(g.HasRelation(id1));
   EXPECT_FALSE(g.HasRelation(id2));
   EXPECT_THROW((void)g.GetRelation(id1), ravel::DomainError);  // (void): [[nodiscard]] + -Werror
   EXPECT_THROW((void)g.GetRelation(id2), ravel::DomainError);  // (void): [[nodiscard]] + -Werror
+  EXPECT_TRUE(g.SessionEqual(after_delete));
   EXPECT_TRUE(g.HasNode(to1) && g.HasNode(to2));
   EXPECT_EQ(g.NodeSlotCount(), to2 + 1);  // слоты не переиспользуются
 }
@@ -130,11 +137,32 @@ TEST(GraphMoveNode, SetNewHandPosition) {
 
   NodeId temp = g.AddNode("Коаксильный кабель", "model");
   g.DeleteNodes({temp});
+  const Graph after_delete = g;
   EXPECT_THROW(g.MoveNode(temp, {-100, 100}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
 
   NodeId primitive = g.AddNode("Магнитное поле", "model");
   // Регрессия: у нового узла всегда есть позиция, MoveNode возвращает {0,0} без исключения.
   EXPECT_EQ(g.MoveNode(primitive, {30.0, 20.0}), ravel::Position(0.0, 0.0));
+}
+
+TEST(GraphMoveNode, NonFiniteCoordinatesLeavePositionUnchanged) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  const NodeId id = g.AddNode("A", "model");
+  g.MoveNode(id, {10.0, 20.0});
+  const Graph before = g;
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+
+  EXPECT_THROW(g.MoveNode(id, {kNan, 0.0}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+  EXPECT_THROW(g.MoveNode(id, {0.0, kNan}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+  EXPECT_THROW(g.MoveNode(id, {kInf, 0.0}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+  EXPECT_THROW(g.MoveNode(id, {0.0, -kInf}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
@@ -279,10 +307,12 @@ TEST(GraphFromSnapshot, HistoricalDeadSlotCannotBeRestored) {
   src.nodes.emplace_back(1, "Живой", "model");
 
   Graph g = Graph::FromSnapshot(src);
+  const Graph before = g;
 
   EXPECT_TRUE(g.HasNode(1));
   ASSERT_FALSE(g.HasNode(0));
   EXPECT_THROW(g.RestoreNodes({0}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
@@ -293,10 +323,12 @@ TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
   src.relations.emplace_back(1, 0, 0, "is_a");
 
   Graph g = Graph::FromSnapshot(src);
+  const Graph before = g;
 
   EXPECT_TRUE(g.HasRelation(1));
   ASSERT_FALSE(g.HasRelation(0));
   EXPECT_THROW(g.RestoreRelations({0}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphFromSnapshot, NonPositiveNodeSize) {
@@ -583,7 +615,9 @@ TEST(GraphDeleteRelations, DuplicateRelationIdsInArgument) {
   const RelationId deleted = g.AddRelation(big, to, "has_special_case");
 
   g.DeleteRelations({deleted});
+  const Graph after_delete = g;
   EXPECT_THROW(g.DeleteRelations({deleted}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
 }
 
 TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
@@ -603,7 +637,9 @@ TEST(GraphDeleteNodes, DuplicateNodeIdsInArgument) {
   EXPECT_FALSE(g.HasRelation(id));
 
   g.DeleteNodes({big});
+  const Graph after_delete = g;
   EXPECT_THROW(g.DeleteNodes({big}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
 }
 
 TEST(GraphDelete, MixedSelectionOneGesture) {
@@ -713,8 +749,10 @@ TEST(GraphDelete, DeadIdThrows) {
   const RelationId r = g.AddRelation(a, b, "has_special_case");
 
   g.Delete({a}, {r});
+  const Graph after_delete = g;
   EXPECT_THROW((void)g.Delete({a}, {}), ravel::DomainError);
   EXPECT_THROW((void)g.Delete({}, {r}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(after_delete));
 }
 
 TEST(GraphFromSnapshot, UnsortedIdsSizeSlotsByMaxId) {
@@ -786,8 +824,10 @@ TEST(GraphRestoreNodes, ToResurrectNodes) {
   Graph dest(src);
 
   dest.DeleteNodes({deleted5, deleted7, deleted8});
+  const Graph after_delete = dest;
   EXPECT_FALSE(dest.SessionEqual(src));
   EXPECT_THROW(dest.DeleteNodes({deleted5}), ravel::DomainError);
+  EXPECT_TRUE(dest.SessionEqual(after_delete));
   dest.RestoreNodes({deleted5, deleted7, deleted8});
   dest.RestoreRelations({deleted_rel5, deleted_rel7, deleted_rel8});
   EXPECT_TRUE(dest.SessionEqual(src));
@@ -818,8 +858,10 @@ TEST(GraphRestoreNodes, ToResurrectRelations) {
   Graph dest(src);
 
   dest.DeleteRelations({deleted_rel5, deleted_rel7, deleted_rel8});
+  const Graph after_delete = dest;
   EXPECT_FALSE(dest.SessionEqual(src));
   EXPECT_THROW(dest.DeleteRelations({deleted_rel7}), ravel::DomainError);
+  EXPECT_TRUE(dest.SessionEqual(after_delete));
   dest.RestoreRelations({deleted_rel5, deleted_rel7, deleted_rel8});
   EXPECT_TRUE(dest.SessionEqual(src));
 }
@@ -873,7 +915,9 @@ TEST(GraphRestoreNodes, PositionSurvivesDeleteRestore) {
   Graph before = g;
 
   g.DeleteNodes({b});
+  const Graph after_delete = g;
   EXPECT_THROW((void)g.GetPosition(b), ravel::DomainError);  // зомби недоступен
+  EXPECT_TRUE(g.SessionEqual(after_delete));
   g.RestoreNodes({b});
   EXPECT_EQ(g.GetPosition(b), ravel::Position(42.0, -7.5));
   EXPECT_TRUE(g.SessionEqual(before));  // вся сессия, включая positions_, вернулась
@@ -903,11 +947,13 @@ TEST(GraphRestore, DelegatesThrowDomainErrorOnInvalidOrAliveIds) {
   const NodeId a = g.AddNode("A", "model");
   const NodeId b = g.AddNode("B", "model");
   const RelationId r = g.AddRelation(a, b, "is_a");
+  const Graph before = g;
 
   EXPECT_THROW(g.RestoreNodes({999999}), ravel::DomainError);
   EXPECT_THROW(g.RestoreRelations({999999}), ravel::DomainError);
   EXPECT_THROW(g.RestoreNodes({a}), ravel::DomainError);      // already Alive
   EXPECT_THROW(g.RestoreRelations({r}), ravel::DomainError);  // already Alive
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphRestore, InvalidIdInBatchRestoresNothing) {
@@ -975,22 +1021,26 @@ TEST(GraphValidation, DuplicateOntologyTypesThrow) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  const Graph before = g;
   // Same name with a DIFFERENT visual style still fails on key uniqueness.
   EXPECT_THROW(g.AddNodeType("nt", "#112234", ravel::Shape::rect, "#445566"), ravel::DomainError);
   EXPECT_THROW(g.AddRelationType("rt", "#112234", ravel::Arrow::solid, false, true),
                ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphValidation, VisuallyIdenticalOntologyTypesThrow) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  const Graph before = g;
 
   // Same visual style under a new name is rejected for both dictionaries.
   EXPECT_THROW(g.AddNodeType("nt2", "#112233", ravel::Shape::rect, "#445566"), ravel::DomainError);
   // transitive does not affect appearance: same color/arrow/symmetric still fails.
   EXPECT_THROW(g.AddRelationType("rt2", "#112233", ravel::Arrow::solid, false, false),
                ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 
   // Changing any visual parameter (frame_color, shape, symmetric) makes the type allowed.
   EXPECT_NO_THROW(g.AddNodeType("nt3", "#112233", ravel::Shape::rect, "#445567"));
@@ -999,7 +1049,7 @@ TEST(GraphValidation, VisuallyIdenticalOntologyTypesThrow) {
   EXPECT_NO_THROW(g.AddRelationType("rt4", "#112233", ravel::Arrow::solid, true, true));
 }
 
-TEST(GraphValidation, NodeTypeFieldsArePublic) {
+TEST(GraphValidation, ResolveNodeReturnsConfiguredType) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rounded_rect, "#445566");
 
@@ -1009,7 +1059,7 @@ TEST(GraphValidation, NodeTypeFieldsArePublic) {
   EXPECT_EQ(type.frame_color, "#445566");
 }
 
-TEST(GraphValidation, RelationTypeFieldsArePublic) {
+TEST(GraphValidation, ResolveRelationReturnsConfiguredType) {
   Graph g;
   g.AddRelationType("rt", "#112233", ravel::Arrow::dashed, true, false);
 
@@ -1022,14 +1072,18 @@ TEST(GraphValidation, RelationTypeFieldsArePublic) {
 
 TEST(GraphValidation, UnknownOntologyNamesThrowDomainError) {
   Graph g;
+  const Graph before = g;
   EXPECT_THROW((void)g.ResolveNode("unknown"), ravel::DomainError);
   EXPECT_THROW((void)g.ResolveRelation("unknown"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphValidation, InvalidRelationTypeDefinitionsThrow) {
   Graph g;
+  const Graph before = g;
   EXPECT_THROW(g.AddRelationType("rt", "invalid", ravel::Arrow::solid, false, true),
                ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsThrow) {
@@ -1043,8 +1097,32 @@ TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsThrow) {
 
 TEST(GraphValidation, InvalidNodeTypeDefinitionsThrow) {
   Graph g;
+  const Graph before = g;
   EXPECT_THROW(g.AddNodeType("nt", "invalid", ravel::Shape::rect, "#445566"), ravel::DomainError);
   EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, "invalid"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+}
+
+TEST(GraphValidation, InvalidColorsThrowWithoutChangingOntology) {
+  Graph g;
+  const Graph before = g;
+  const char* invalid_colors[] = {
+      "112233", "#11223", "#11223/", "#11223:", "#11223G", "#11223`", "#11223g", "#11223{"};
+
+  for (const char* color : invalid_colors) {
+    EXPECT_THROW(g.AddNodeType("nt", color, ravel::Shape::rect, "#445566"), ravel::DomainError);
+    EXPECT_TRUE(g.SessionEqual(before));
+    EXPECT_THROW(g.AddNodeType("nt", "#112233", ravel::Shape::rect, color), ravel::DomainError);
+    EXPECT_TRUE(g.SessionEqual(before));
+    EXPECT_THROW(g.AddRelationType("rt", color, ravel::Arrow::solid, false, true),
+                 ravel::DomainError);
+    EXPECT_TRUE(g.SessionEqual(before));
+  }
+}
+
+TEST(Types, StringConversionRejectsUnknownEnumValues) {
+  EXPECT_THROW((void)ravel::ToString(static_cast<ravel::Shape>(255)), std::logic_error);
+  EXPECT_THROW((void)ravel::ToString(static_cast<ravel::Arrow>(255)), std::logic_error);
 }
 
 TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsThrow) {
@@ -1078,15 +1156,20 @@ TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesThrow) {
   EXPECT_NO_THROW(Graph::FromSnapshot(rel_src));
 }
 
-TEST(GraphValidation, UnknownIdsAndInvalidChangeSizeThrow) {
+TEST(GraphValidation, InvalidChangesLeaveEntitiesUnchanged) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
   const auto id = g.AddNode("n", "nt");
+  const auto rid = g.AddRelation(id, id, "rt");
+  const Graph before = g;
 
   EXPECT_THROW((void)g.GetNode(42), ravel::DomainError);
   EXPECT_THROW((void)g.ChangeRelation(42, "rt", "description"), ravel::DomainError);
+  EXPECT_THROW((void)g.ChangeNode(id, "n", "missing", "", 1), ravel::DomainError);
   EXPECT_THROW((void)g.ChangeNode(id, "n", "nt", "", 0), ravel::DomainError);
+  EXPECT_THROW((void)g.ChangeRelation(rid, "missing", "description"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
 }
 
 TEST(GraphValidation, DirectNoOpChangesReturnPreviousEntity) {
@@ -1158,4 +1241,56 @@ TEST(GraphAdd, FailedAddLeavesSlotsAndStateUnchanged) {
   // Отклонённая вставка не зарезервировала id и не оставила мёртвых плейсхолдеров.
   EXPECT_EQ(g.AddNode("C", "model"), 2);
   EXPECT_EQ(g.AddRelation(b, a, "is_a"), r + 1);
+}
+
+TEST(GraphSessionEqual, DetectsPubliclyReachableStateDifferences) {
+  Graph base;
+  base.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  base.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  const NodeId a = base.AddNode("A", "nt");
+  const NodeId b = base.AddNode("B", "nt");
+  const RelationId r = base.AddRelation(a, b, "rt");
+  base.MoveNode(a, {10.0, 20.0});
+  EXPECT_TRUE(base.SessionEqual(base));
+
+  {
+    Graph other = base;
+    other.AddNode("C", "nt");
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.ChangeNode(a, "changed", "nt", "", 1.0);
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.ChangeRelation(r, "rt", "changed");
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.MoveNode(a, {30.0, 40.0});
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.AddNodeType("nt2", "#112234", ravel::Shape::rect, "#445566");
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.DeleteRelations({r});
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    Graph other = base;
+    other.DeleteNodes({a});
+    EXPECT_FALSE(base.SessionEqual(other));
+  }
+  {
+    const Graph empty;
+    EXPECT_FALSE(base.SessionEqual(empty));
+    EXPECT_FALSE(empty.SessionEqual(base));
+  }
 }

@@ -90,6 +90,11 @@ TEST(ControllerSession, SaveWithoutPathReturnsNoPath) {
 TEST(ControllerSession, AddNodeWithUnknownTypeThrowsThrough) {
   ravel::app::Controller c;
   EXPECT_THROW((void)c.AddNode("n", "missing"), ravel::DomainError);
+  EXPECT_TRUE(c.Nodes().empty());
+  EXPECT_TRUE(c.NodeTypeNames().empty());
+  const auto undo = c.Undo();
+  ASSERT_FALSE(undo.has_value());
+  EXPECT_EQ(undo.error(), ravel::app::CommandError::NothingToUndo);
 }
 
 TEST_F(ControllerIoTest, SaveAsWritesFileReadableByStorage) {
@@ -507,6 +512,10 @@ TEST_F(ControllerIoTest, DeleteDeadIdThrowsDomainError) {
   // translate it into CommandError.
   // UI must only send live ids.
   EXPECT_THROW((void)c.Delete({42}, {}), ravel::DomainError);
+  ASSERT_EQ(c.Nodes().size(), 1);
+  EXPECT_EQ(c.Nodes().front().title, "A");
+  ASSERT_TRUE(c.Undo().has_value());  // единственный undoable-шаг — AddNode
+  EXPECT_TRUE(c.Nodes().empty());
 }
 
 TEST_F(ControllerIoTest, ChangeNodeUpdatesFieldsVisibleViaNodes) {
@@ -605,6 +614,10 @@ TEST_F(ControllerIoTest, ChangeNodeUnknownIdThrowsThrough) {
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
   EXPECT_THROW((void)c.ChangeNode(42, "n", "nt", "", 1), ravel::DomainError);
+  EXPECT_TRUE(c.Nodes().empty());
+  const auto undo = c.Undo();
+  ASSERT_FALSE(undo.has_value());
+  EXPECT_EQ(undo.error(), ravel::app::CommandError::NothingToUndo);
 }
 
 TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelations) {
@@ -671,8 +684,13 @@ TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {
   ASSERT_TRUE(c.Open(good_path_).has_value());
   ASSERT_TRUE(c.AddNode("A", "nt").has_value());
   ASSERT_TRUE(c.AddNode("B", "nt").has_value());
-  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
-  EXPECT_THROW((void)c.ChangeRelation(0, "missing", ""), ravel::DomainError);
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt", "why").has_value());
+  EXPECT_THROW((void)c.ChangeRelation(0, "missing", "changed"), ravel::DomainError);
+  ASSERT_EQ(c.Relations().size(), 1);
+  EXPECT_EQ(c.Relations().front().type, "rt");
+  EXPECT_EQ(c.Relations().front().description, "why");
+  ASSERT_TRUE(c.Undo().has_value());  // единственный undoable-шаг — AddRelation
+  EXPECT_TRUE(c.Relations().empty());
 }
 
 }  // namespace
