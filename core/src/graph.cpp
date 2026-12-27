@@ -89,24 +89,31 @@ namespace {
 
 }  // namespace
 
-NodeId Graph::AddNode(std::string title, std::string type, std::string description, double size) {
-  // validate
+NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::string description,
+                         double size) {
+  // validate (all checks run before any state mutation)
+  if (id >= kMaxEntities) {
+    throw DomainError(std::format("Graph::InsertNode id={} exceeds limit {}", id, kMaxEntities));
+  }
+  if (id < nodes_.size() && node_states_[id] != LifeState::Dead) {
+    throw DomainError(std::format("Graph::InsertNode id={} slot already occupied", id));
+  }
   if (!ontology_.HasNodeType(type)) {
-    throw DomainError("Graph::AddNode non-existent type");
+    throw DomainError(std::format("Graph::InsertNode id={} unknown type '{}'", id, type));
   }
   if (!IsPositiveFinite(size)) {
-    throw DomainError("Graph::AddNode non-positive size");
+    throw DomainError(std::format("Graph::InsertNode id={} invalid size {}", id, size));
   }
-  const NodeId id = static_cast<NodeId>(nodes_.size());
-  if (id >= kMaxEntities) {
-    throw DomainError(std::format("Graph::AddNode id limit {} reached", kMaxEntities));
-  }
-  ReserveNode(id);
+  // Reserve capacity for all node vectors upfront so resize below never allocates.
+  ReserveNode(id + 1);
 
-  // apply
-  nodes_.emplace_back(id, std::move(title), std::move(type), std::move(description), size);
-  positions_.push_back(std::nullopt);
-  node_states_.push_back(LifeState::Alive);
+  // apply (Dead placeholders for gaps via resize defaults)
+  const std::size_t slots = static_cast<std::size_t>(id) + 1;
+  nodes_.resize(slots);
+  positions_.resize(slots, std::nullopt);
+  node_states_.resize(slots, LifeState::Dead);
+  nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
+  node_states_[id] = LifeState::Alive;
   return id;
 }
 
@@ -141,36 +148,42 @@ bool Graph::HasRelation(RelationId id) const noexcept {
   return id < relations_.size() && relation_states_[id] == LifeState::Alive;
 }
 
-RelationId Graph::AddRelation(NodeId from, NodeId to, std::string type, std::string description) {
-  // validate
-  if (!ontology_.HasRelationType(type)) {
-    throw DomainError("Graph::AddRelation non-existent type");
-  }
-  if (!HasNode(from)) {
-    throw DomainError("Graph::AddRelation non-existent node from");
-  }
-  if (!HasNode(to)) {
-    throw DomainError("Graph::AddRelation non-existent node to");
-  }
-  const RelationId id = static_cast<RelationId>(relations_.size());
+RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
+                                 std::string description) {
+  // validate (all checks run before any state mutation)
   if (id >= kMaxEntities) {
-    throw DomainError(std::format("Graph::AddRelation id limit {} reached", kMaxEntities));
+    throw DomainError(
+        std::format("Graph::InsertRelation id={} exceeds limit {}", id, kMaxEntities));
+  }
+  if (id < relations_.size() && relation_states_[id] != LifeState::Dead) {
+    throw DomainError(std::format("Graph::InsertRelation id={} slot already occupied", id));
+  }
+  if (!ontology_.HasRelationType(type)) {
+    throw DomainError(std::format("Graph::InsertRelation id={} unknown type '{}'", id, type));
+  }
+  if (!HasNode(from) || !HasNode(to)) {
+    throw DomainError(
+        std::format("Graph::InsertRelation id={} dead endpoint from={} to={}", id, from, to));
   }
   const auto access_it = access_.find(from);
   if (access_it != access_.end()) {
     for (const RelationId rel_id : access_it->second) {
       const Relation& rel = relations_[rel_id];
       if (rel.from == from && rel.to == to && rel.type == type) {
-        throw DomainError("Graph::AddRelation relation with same from, to and type already exists");
+        throw DomainError(std::format(
+            "Graph::InsertRelation id={} duplicate from={} to={} type='{}'", id, from, to, type));
       }
     }
   }
-  ReserveRelation(id);
+  // Reserve node/relation/access capacity upfront so resize and push_back below never allocate.
+  ReserveRelation(id + 1);
   ReserveAccess(from, to);
 
-  // apply
-  relations_.emplace_back(id, from, to, std::move(type), std::move(description));
-  relation_states_.push_back(LifeState::Alive);
+  // apply (Dead placeholders for gaps via resize defaults)
+  relations_.resize(static_cast<std::size_t>(id) + 1);
+  relation_states_.resize(static_cast<std::size_t>(id) + 1, LifeState::Dead);
+  relations_[id] = Relation{id, from, to, std::move(type), std::move(description)};
+  relation_states_[id] = LifeState::Alive;
   access_[from].push_back(id);
   if (to != from) {
     access_[to].push_back(id);

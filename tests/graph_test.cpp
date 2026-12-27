@@ -1193,3 +1193,25 @@ TEST(GraphAddNode, TailDeleteDoesNotReuseSlotWithinSession) {
   EXPECT_EQ(g.AddNode("third", "model"), 2);
   EXPECT_EQ(g.NodeSlotCount(), 3);
 }
+
+TEST(GraphAdd, FailedAddLeavesSlotsAndStateUnchanged) {
+  Graph g;
+  g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
+  g.AddRelationType("is_a", "#000000", ravel::Arrow::solid, false, true);
+  const NodeId a = g.AddNode("A", "model");
+  const NodeId b = g.AddNode("B", "model");
+  const RelationId r = g.AddRelation(a, b, "is_a");
+  const Graph before = g;
+
+  EXPECT_THROW(g.AddNode("bad", "model", "", -1.0), ravel::DomainError);
+  EXPECT_THROW(g.AddNode("bad", "unknown"), ravel::DomainError);
+  EXPECT_THROW(g.AddRelation(a, b, "is_a"), ravel::DomainError);    // дубликат
+  EXPECT_THROW(g.AddRelation(a, 999, "is_a"), ravel::DomainError);  // мёртвый конец
+  EXPECT_TRUE(g.SessionEqual(before));
+  EXPECT_EQ(g.NodeSlotCount(), 2);
+  EXPECT_EQ(g.RelationSlotCount(), 1);
+
+  // Отклонённая вставка не зарезервировала id и не оставила мёртвых плейсхолдеров.
+  EXPECT_EQ(g.AddNode("C", "model"), 2);
+  EXPECT_EQ(g.AddRelation(b, a, "is_a"), r + 1);
+}

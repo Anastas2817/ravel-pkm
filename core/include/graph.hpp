@@ -90,7 +90,10 @@ class Graph {
   /// @throws DomainError if the type is unknown, size is invalid, or the id limit is
   /// reached.
   NodeId AddNode(std::string title, std::string type, std::string description = "",
-                 double size = 1);
+                 double size = 1) {
+    return InsertNode(NodeSlotCount(), std::move(title), std::move(type), std::move(description),
+                      size);
+  }
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
   /// @return Node before the change, for undo.
   /// @throws DomainError if the node is dead, type is unknown, or size is invalid.
@@ -99,7 +102,9 @@ class Graph {
   /// @return Id of the new relation.
   /// @throws DomainError if an endpoint is dead, type is unknown, or the id limit is
   /// reached.
-  RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "");
+  RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "") {
+    return InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
+  }
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
   /// @throws DomainError if the relation is not alive.
   [[nodiscard]] Relation GetRelation(RelationId id) const {
@@ -146,9 +151,9 @@ class Graph {
   /// Visits live nodes in ascending id order; returning false stops iteration.
   /// @pre The callback does not mutate this Graph.
   template <LiveNodeCallback Fn>
-  void ForEachLiveNode(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    const NodeId slots = NodeSlotCount();
-    for (NodeId i = 0; i < slots; ++i) {
+  void ForEachLiveNode(Fn&& fn) const {         // NOLINT(cppcoreguidelines-missing-std-forward)
+    const NodeId slot_count = NodeSlotCount();  // not "slots": Qt macro
+    for (NodeId i = 0; i < slot_count; ++i) {
       if (HasNode(i) && !fn(nodes_[i])) {
         return;
       }
@@ -158,8 +163,8 @@ class Graph {
   /// @pre The callback does not mutate this Graph.
   template <LiveRelationCallback Fn>
   void ForEachLiveRelation(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    const RelationId slots = RelationSlotCount();
-    for (RelationId i = 0; i < slots; ++i) {
+    const RelationId slot_count = RelationSlotCount();
+    for (RelationId i = 0; i < slot_count; ++i) {
       if (HasRelation(i) && !fn(relations_[i])) {
         return;
       }
@@ -174,6 +179,16 @@ class Graph {
   [[nodiscard]] bool SessionEqual(const Graph& other) const;
 
  private:
+  /// @return Inserted node id.
+  /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
+  /// type, or invalid size. Gaps below id become Dead placeholders via resize.
+  NodeId InsertNode(NodeId id, std::string title, std::string type, std::string description,
+                    double size);
+  /// @return Inserted relation id.
+  /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
+  /// type, dead endpoint, or duplicate (from, to, type). Gaps become Dead placeholders.
+  RelationId InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
+                            std::string description);
   /// Applies relation deletion after validation by Delete.
   void EraseRelations(const std::set<RelationId>& unique_ids);
   void AssertSynced() const;
