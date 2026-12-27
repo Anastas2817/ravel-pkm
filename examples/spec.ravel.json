@@ -1,8 +1,6 @@
 {
   "allowed_cycles": [],
   "format_version": 3,
-  "next_id_node": 4,
-  "next_id_relation": 6,
   "node_types": [
     {
       "color": "#4a90d9",

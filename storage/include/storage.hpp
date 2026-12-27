@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace ravel {
+namespace ravel::storage {
 
 struct FileDoc {
   GraphSnapshot snapshot;
@@ -25,6 +25,6 @@ class JsonStorage {
   static constexpr std::uint64_t kFormatVersion = 3;
 };
 
-}  // namespace ravel
+}  // namespace ravel::storage
 
 #endif  // RAVEL_STORAGE_INCLUDE_STORAGE_HPP_

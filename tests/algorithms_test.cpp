@@ -186,7 +186,7 @@ std::pair<Graph, NodeId> MakeStar(std::size_t spokes) {
 using ravel::FindHubHints;
 
 // Плотная проекция: hints[id] = перелёт за порог (0 = не хаб); размер =
-// next_id_node (первый id равен 0). Итерация по карте не нужна:
+// числа слотов узлов (первый id равен 0). Итерация по карте не нужна:
 // потребитель UI ходит по item'ам и читает свой индекс.
 using ravel::FindHubHints;
 
@@ -209,7 +209,7 @@ TEST(FindHubHints, OverflowIsCountedBeyondThreshold) {
 TEST(FindHubHints, LeavesAreNotHubs) {
   auto [g, center] = MakeStar(kShadowStart);
   const std::vector<std::uint8_t> hints = FindHubHints(g);
-  ASSERT_EQ(hints.size(), g.next_id_node());
+  ASSERT_EQ(hints.size(), g.NodeSlotCount());
   EXPECT_EQ(hints[center], 1);
   for (std::size_t leaf = 1; leaf < hints.size(); ++leaf) {
     if (leaf != center) {

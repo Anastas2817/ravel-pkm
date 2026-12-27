@@ -41,7 +41,7 @@ void WriteGraphWithOntology(const fs::path& p) {
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
   std::ofstream out(p, std::ios::binary);
-  ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+  ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
 }
 
 TEST_F(ControllerIoTest, OpenMissingFileReturnsNoPath) {
@@ -99,7 +99,7 @@ TEST_F(ControllerIoTest, SaveAsWritesFileReadableByStorage) {
   std::ifstream in(good_path_, std::ios::binary);
   ASSERT_TRUE(in.good()) << "SaveAs не оставил файла по целевому пути";
   // Атомарность косвенно: файл цел, читается и парсится.
-  EXPECT_NO_THROW((void)ravel::JsonStorage::Load(in));
+  EXPECT_NO_THROW((void)ravel::storage::JsonStorage::Load(in));
 }
 
 TEST_F(ControllerIoTest, OpenThenSaveWithoutExplicitPath) {
@@ -202,7 +202,7 @@ void WriteGraphWithTwoNodeTypes(const fs::path& p) {
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddNodeType("at", "#aabbcc", ravel::Shape::oval, "#ddeeff");
   std::ofstream out(p, std::ios::binary);
-  ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+  ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
 }
 
 TEST(ControllerReadApi, FreshControllerIsEmpty) {
@@ -522,7 +522,7 @@ TEST_F(ControllerIoTest, ChangeNodeTypeChangeResolvesNewStyle) {
     g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
     g.AddNodeType("nt2", "#AABBCC", ravel::Shape::oval, "#DDEEFF");
     std::ofstream out(good_path_, std::ios::binary);
-    ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());
@@ -593,7 +593,7 @@ TEST_F(ControllerIoTest, ChangeRelationUpdatesTypeAndDescriptionVisibleViaRelati
     g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
     g.AddRelationType("rt2", "#AABBCC", ravel::Arrow::dashed, true, false);
     std::ofstream out(good_path_, std::ios::binary);
-    ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
   ravel::app::Controller c;
   ASSERT_TRUE(c.Open(good_path_).has_value());

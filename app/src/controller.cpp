@@ -14,7 +14,7 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
   SessionState next;
 
   try {
-    const FileDoc cur = ravel::JsonStorage::Load(file);
+    const ravel::storage::FileDoc cur = ravel::storage::JsonStorage::Load(file);
     next.g = ravel::Graph::FromSnapshot(cur.snapshot);
     next.allowed_cycles = cur.allowed_cycles;
     next.chronicle = ravel::app::CommandChronicle{};
@@ -46,8 +46,9 @@ ControllerResult Controller::SaveAs(std::filesystem::path p) {
   }
 
   try {
-    const FileDoc src{.snapshot = s_.g.ToSnapshot(), .allowed_cycles = s_.allowed_cycles};
-    ravel::JsonStorage::Save(src, file);
+    const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
+                                      .allowed_cycles = s_.allowed_cycles};
+    ravel::storage::JsonStorage::Save(src, file);
     if (!file) {
       throw std::runtime_error("close failed");
     }

@@ -12,13 +12,13 @@
 
 using ravel::Graph;
 using ravel::GraphSnapshot;
-using ravel::JsonStorage;
 using ravel::Node;
 using ravel::NodeId;
 using ravel::NodeType;
 using ravel::Relation;
 using ravel::RelationId;
 using ravel::RelationTypeSnapshot;
+using ravel::storage::JsonStorage;
 
 TEST(StorageLoadSave, RoundTrip) {
   GraphSnapshot src;
@@ -44,9 +44,6 @@ TEST(StorageLoadSave, RoundTrip) {
   JsonStorage::Save({src, {}}, saved);
   GraphSnapshot dest = JsonStorage::Load(saved).snapshot;
 
-  EXPECT_EQ(src.next_id_node, dest.next_id_node);
-  EXPECT_EQ(src.next_id_relation, dest.next_id_relation);
-
   EXPECT_EQ(src.ontology_node, dest.ontology_node);
   EXPECT_EQ(src.ontology_relation, dest.ontology_relation);
 
@@ -61,10 +58,8 @@ TEST(StorageLoadSave, ValidEmpty) {
   JsonStorage::Save({src, {}}, saved);
   GraphSnapshot dest = JsonStorage::Load(saved).snapshot;
 
-  const NodeId kStandardNodeIdValue = 0;      // implementation: R1/R2
-  const NodeId kStandardRelationIdValue = 0;  // implementation: R1/R2
-  EXPECT_EQ(dest.next_id_node, kStandardNodeIdValue);
-  EXPECT_EQ(dest.next_id_relation, kStandardRelationIdValue);
+  EXPECT_TRUE(dest.nodes.empty());
+  EXPECT_TRUE(dest.relations.empty());
 }
 
 TEST(StorageLoadSave, SurvivalOfLoners) {
@@ -93,9 +88,6 @@ TEST(StorageLoadSave, SurvivalOfLoners) {
   JsonStorage::Save({src, {}}, saved);
   GraphSnapshot dest = JsonStorage::Load(saved).snapshot;
 
-  EXPECT_EQ(src.next_id_node, dest.next_id_node);
-  EXPECT_EQ(src.next_id_relation, dest.next_id_relation);
-
   EXPECT_EQ(src.ontology_node, dest.ontology_node);
   EXPECT_EQ(src.ontology_relation, dest.ontology_relation);
 
@@ -109,8 +101,6 @@ TEST(StorageLoad, WrongFormatVersion) {
   {
     std::stringstream ss{R"({
             "format_version": 4,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types": [],
             "relation_types": [],
             "nodes": [],
@@ -124,8 +114,6 @@ TEST(StorageLoad, WrongFormatVersion) {
   // Тест 2: нет format_version
   {
     std::stringstream ss{R"({
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types": [],
             "relation_types": [],
             "nodes": [],
@@ -140,8 +128,6 @@ TEST(StorageLoad, WrongFormatVersion) {
   {
     std::stringstream ss{R"({
             "format_version": "3",
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types": [],
             "relation_types": [],
             "nodes": [],
@@ -154,42 +140,10 @@ TEST(StorageLoad, WrongFormatVersion) {
 }
 
 TEST(StorageLoad, AbsenceOfAnObject) {
-  // Тест 1: нет next_id_node
-  {
-    std::stringstream ss{R"({
-            "format_version": 3,
-            "next_id_relation": 4,
-            "node_types": [],
-            "relation_types": [],
-            "nodes": [],
-            "relations": [],
-            "positions": [],
-            "allowed_cycles": []
-        })"};
-    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
-  }
-
-  // Тест 2: нет next_id_relation
-  {
-    std::stringstream ss{R"({
-            "format_version": 3,
-            "next_id_node": 3,
-            "node_types": [],
-            "relation_types": [],
-            "nodes": [],
-            "relations": [],
-            "positions": [],
-            "allowed_cycles": []
-        })"};
-    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
-  }
-
   // Тест 3: нет node_types
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "relation_types" : [],
             "nodes": [],
             "relations": [],
@@ -203,8 +157,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "nodes" : [],
             "relations": [],
@@ -218,8 +170,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "relations" : [],
@@ -233,8 +183,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -248,8 +196,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -261,44 +207,10 @@ TEST(StorageLoad, AbsenceOfAnObject) {
 }
 
 TEST(StorageLoad, WrongTypeObject) {
-  // Тест 1: str next_id_node
-  {
-    std::stringstream ss{R"({
-            "format_version": 3,
-            "next_id_node" : "4",
-            "next_id_relation": 4,
-            "node_types": [],
-            "relation_types": [],
-            "nodes": [],
-            "relations": [],
-            "positions": [],
-            "allowed_cycles": []
-        })"};
-    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
-  }
-
-  // Тест 2: array next_id_relation
-  {
-    std::stringstream ss{R"({
-            "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation" : [],
-            "node_types": [],
-            "relation_types": [],
-            "nodes": [],
-            "relations": [],
-            "positions": [],
-            "allowed_cycles": []
-        })"};
-    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
-  }
-
   // Тест 3: int node_types
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : 7,
             "relation_types" : [],
             "nodes": [],
@@ -313,8 +225,6 @@ TEST(StorageLoad, WrongTypeObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : "wtf",
             "nodes" : [],
@@ -329,8 +239,6 @@ TEST(StorageLoad, WrongTypeObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : "gg",
@@ -345,8 +253,6 @@ TEST(StorageLoad, WrongTypeObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -361,8 +267,6 @@ TEST(StorageLoad, WrongTypeObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -377,8 +281,6 @@ TEST(StorageLoad, WrongTypeObject) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -395,8 +297,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"color": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -414,8 +314,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -433,8 +331,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "#4a90d9", "color": "rect",
               "frame_color": "#2c5f94"}
@@ -452,8 +348,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "#4a90d9", "color": "rect",
               "shape": "#2c5f94"}
@@ -471,8 +365,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": 67, "color": "#4a90d9", "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -490,8 +382,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "67", "color": [], "shape": "rect",
               "frame_color": "#2c5f94"}
@@ -509,8 +399,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "67", "color": "#000000", "shape": [],
               "frame_color": "#2c5f94"}
@@ -528,8 +416,6 @@ TEST(StorageLoad, StrangeNodeType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [
               {"name": "67", "color": "#000000", "shape": "[]",
               "frame_color": 111119}
@@ -547,8 +433,6 @@ TEST(StorageLoad, StrangeNodeType) {
 TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
   std::stringstream ss{R"({
           "format_version": 3,
-          "next_id_node": 0,
-          "next_id_relation": 0,
           "node_types": [
             {"name": "nt", "color": "#112233", "shape": "unknown",
             "frame_color": "#445566"}
@@ -568,8 +452,6 @@ TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
 TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
   std::stringstream ss{R"({
           "format_version": 3,
-          "next_id_node": 0,
-          "next_id_relation": 0,
           "node_types": [],
           "relation_types": [
             {"name": "rt", "color": "#112233", "arrow": "unknown",
@@ -591,8 +473,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"color": "#4a90d9", "arrow": "solid",
@@ -609,8 +489,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "arrow": "solid",
@@ -627,8 +505,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9",
@@ -645,8 +521,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -663,8 +537,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -681,8 +553,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": [], "color": "#4a90d9", "arrow": "solid",
@@ -699,8 +569,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": 67, "arrow": "solid",
@@ -717,8 +585,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": [],
@@ -735,8 +601,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -753,8 +617,6 @@ TEST(StorageLoad, StrangeRelationType) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [
               {"name": "is_a", "color": "#4a90d9", "arrow": "solid",
@@ -774,8 +636,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -792,8 +652,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -810,8 +668,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -828,8 +684,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -846,8 +700,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -864,8 +716,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -882,8 +732,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -900,8 +748,6 @@ TEST(StorageLoad, StrangeNode) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -921,8 +767,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -939,8 +783,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -957,8 +799,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -975,8 +815,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -993,8 +831,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -1011,8 +847,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -1029,8 +863,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -1047,8 +879,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -1065,8 +895,6 @@ TEST(StorageLoad, StrangeRelation) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 3,
-            "next_id_relation": 4,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
@@ -1099,8 +927,6 @@ TEST(StorageLoad, RepeatedNodeTypeName) {
   // а не случайность, которую можно проигнорировать.
   std::stringstream ss{R"({
           "format_version": 3,
-          "next_id_node": 1,
-          "next_id_relation": 1,
           "node_types" : [
             {"name": "model", "color": "#4a90d9", "shape": "rect",
              "frame_color": "#2c5f94"},
@@ -1120,8 +946,6 @@ TEST(StorageLoad, RepeatedRelationTypeName) {
   // То же для relation_types.
   std::stringstream ss{R"({
           "format_version": 3,
-          "next_id_node": 1,
-          "next_id_relation": 1,
           "node_types" : [
             {"name": "model", "color": "#4a90d9", "shape": "rect",
              "frame_color": "#2c5f94"}
@@ -1151,8 +975,6 @@ TEST(StorageLoad, BrokenJson) {
   {
     std::stringstream ss{R"({
             "format_version": 2,
-            "next_id_node": 3,
-            "next_id_relation": 1,
             "node_types" : [],
             "relation_types" : [],
             "nodes": [)"};
@@ -1187,8 +1009,7 @@ TEST(StorageLoad, BrokenJson) {
   // Тест 6: литерал вместо значения — недопустимый токен внутри документа
   {
     std::stringstream ss{R"({
-            "format_version": 2,
-            "next_id_node": undefined
+            "format_version": 2
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
@@ -1204,8 +1025,6 @@ TEST(StorageLoad, StrangePosition) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 2,
-            "next_id_relation": 1,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -1221,8 +1040,6 @@ TEST(StorageLoad, StrangePosition) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 2,
-            "next_id_relation": 1,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -1238,8 +1055,6 @@ TEST(StorageLoad, StrangePosition) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 2,
-            "next_id_relation": 1,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -1255,8 +1070,6 @@ TEST(StorageLoad, StrangePosition) {
   {
     std::stringstream ss{R"({
             "format_version": 3,
-            "next_id_node": 2,
-            "next_id_relation": 1,
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [
@@ -1303,4 +1116,24 @@ TEST(StorageSave, WriteFailureAfterSerializationThrows) {
   FailingOutputBuffer buffer;
   std::ostream out(&buffer);
   EXPECT_THROW(JsonStorage::Save({StorageSnapshotWithTypes(), {}}, out), std::runtime_error);
+}
+
+TEST(StorageLoad, NextIdFieldsNotRequired) {
+  // Счётчики вычисляются по живым id: файлу без next_id_* достаточно стандартных секций.
+  std::stringstream ss{R"({
+          "format_version": 3,
+          "node_types": [],
+          "relation_types": [],
+          "nodes": [],
+          "relations": [],
+          "positions": [],
+          "allowed_cycles": []
+      })"};
+  EXPECT_NO_THROW((void)JsonStorage::Load(ss));
+}
+
+TEST(StorageSave, DoesNotWriteNextIds) {
+  std::stringstream out;
+  JsonStorage::Save({GraphSnapshot{}, {}}, out);
+  EXPECT_EQ(out.str().find("next_id_"), std::string::npos);
 }

@@ -8,15 +8,14 @@
 //
 // Оракулы (по нарастанию силы):
 //   1. полный undo  — живое состояние равно исходному (онтология, сущности,
-//                     позиции). Строго говоря, бит-в-бит нельзя: счётчики
-//                     next_id не откатываются (монотонны, ADR-002), а «тихие
-//                     трупы» позиций удалённых узлов в памяти остаются —
-//                     оба свойства по дизайну (implementation.md R14).
+//                     позиции). Строго говоря, SessionEqual бит-в-бит нельзя:
+//                     «тихие трупы» позиций удалённых узлов в памяти остаются
+//                     по дизайну (implementation.md R14), но ToSnapshot их не видит.
 //   2. полный redo  — после Redo до конца граф бит-в-бит равен состоянию
 //                     на момент undo (воспроизводимость replay, включая
 //                     эффекты санкционного обхода раскладки);
 //   3. round-trip   — Save/Load/FromSnapshot на случайных чекпоинтах
-//                     сохраняет ToSnapshot целиком, включая next_id.
+//                     сохраняет ToSnapshot целиком.
 //                     Контракт storage — снапшотный: «трупы» позиций в файл
 //                     не пишутся (R14), поэтому сравнение через SessionEqual
 //                     было бы заведомо ложным срабатыванием.
@@ -86,24 +85,18 @@ void CheckInvariants(const ravel::Graph& g) {
   });
 }
 
-// Сравнение снапшотов поля в поле. next_id сравнивается отдельно: round-trip
-// storage обязан их сохранить, а вот undo — нет (счётчики монотонны).
-bool SnapshotsEqual(const ravel::GraphSnapshot& a, const ravel::GraphSnapshot& b,
-                    bool with_next_id) {
-  if (a.ontology_node != b.ontology_node || a.ontology_relation != b.ontology_relation ||
-      a.nodes != b.nodes || a.relations != b.relations || a.positions != b.positions) {
-    return false;
-  }
-  return !with_next_id ||
-         (a.next_id_node == b.next_id_node && a.next_id_relation == b.next_id_relation);
+// Сравнение снапшотов поля в поле (только живые сущности и онтология).
+bool SnapshotsEqual(const ravel::GraphSnapshot& a, const ravel::GraphSnapshot& b) {
+  return a.ontology_node == b.ontology_node && a.ontology_relation == b.ontology_relation &&
+         a.nodes == b.nodes && a.relations == b.relations && a.positions == b.positions;
 }
 
 void RoundTrip(const ravel::Graph& g) {
   std::stringstream stream;
-  ravel::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
-  const ravel::FileDoc doc = ravel::JsonStorage::Load(stream);
+  ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
+  const ravel::storage::FileDoc doc = ravel::storage::JsonStorage::Load(stream);
   const ravel::Graph restored = ravel::Graph::FromSnapshot(doc.snapshot);
-  EXPECT_TRUE(SnapshotsEqual(restored.ToSnapshot(), g.ToSnapshot(), /*with_next_id=*/true))
+  EXPECT_TRUE(SnapshotsEqual(restored.ToSnapshot(), g.ToSnapshot()))
       << "round-trip разошёлся с оригиналом";
   EXPECT_TRUE(doc.allowed_cycles.empty());
 }
@@ -147,9 +140,9 @@ void RunFuzz(std::uint32_t seed) {
       ravel::app::AddNodeCmd cmd{.title = "n", .type = "nt", .description = ""};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       // Execute takes the command by value: the caller's copy never receives
-      // obtained_id. The created id is still recoverable — ids are never
-      // reused (ADR-002), so it is the last allocated one.
-      created_nodes.push_back(g.next_id_node() - 1);
+      // obtained_id. Ids within a session are never reused (ADR-002), so the
+      // new node occupies the last allocated slot.
+      created_nodes.push_back(g.NodeSlotCount() - 1);
       ++executed;
     } else if (dice < 50) {
       std::vector<ravel::NodeId> live = live_nodes();
@@ -165,7 +158,7 @@ void RunFuzz(std::uint32_t seed) {
       }
       ravel::app::AddRelationCmd cmd{.from = from, .to = to, .type = "rt", .description = ""};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
-      created_relations.push_back(g.next_id_relation() - 1);
+      created_relations.push_back(g.RelationSlotCount() - 1);
       ++executed;
     } else if (dice < 65) {
       std::vector<ravel::NodeId> live = live_nodes();
@@ -238,7 +231,7 @@ void RunFuzz(std::uint32_t seed) {
     ASSERT_TRUE(chronicle.Undo(g).has_value()) << "undo seed " << seed;
     CheckInvariants(g);
   }
-  EXPECT_TRUE(SnapshotsEqual(g.ToSnapshot(), initial.ToSnapshot(), /*with_next_id=*/false))
+  EXPECT_TRUE(SnapshotsEqual(g.ToSnapshot(), initial.ToSnapshot()))
       << "полный undo не вернул исходное живое состояние, seed " << seed;
 
   while (chronicle.bookmark() < executed) {
@@ -322,7 +315,7 @@ void RunControllerFuzz(std::uint32_t seed) {
     g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
     g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
     std::ofstream out(source, std::ios::binary);
-    ravel::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
 
   ravel::app::Controller c;

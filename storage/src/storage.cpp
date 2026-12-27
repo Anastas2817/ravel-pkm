@@ -10,7 +10,7 @@
 
 using nlohmann::json;
 
-namespace ravel {
+namespace ravel::storage {
 namespace {
 
 std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value) {
@@ -42,8 +42,6 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   json j;
   const GraphSnapshot g = f.snapshot;
   j["format_version"] = kFormatVersion;
-  j["next_id_node"] = g.next_id_node;
-  j["next_id_relation"] = g.next_id_relation;
 
   j["node_types"] = json::array();
   for (const auto& [name, node_type] : g.ontology_node) {
@@ -129,17 +127,6 @@ FileDoc JsonStorage::Load(std::istream& in) {
       throw std::runtime_error("JsonStorage::Load: wrong format_version");
     }
     GraphSnapshot g;
-    const auto& nn = j.at("next_id_node");
-    if (!nn.is_number_unsigned()) {
-      throw std::runtime_error("JsonStorage::Load: next_id_node < 0");
-    }
-    g.next_id_node = nn.get<NodeId>();
-
-    const auto& nr = j.at("next_id_relation");
-    if (!nr.is_number_unsigned()) {
-      throw std::runtime_error("JsonStorage::Load: next_id_relation < 0");
-    }
-    g.next_id_relation = nr.get<RelationId>();
     for (const json& el : j.at("node_types")) {
       const std::string name = el.at("name").get<std::string>();
       if (g.ontology_node.find(name) != g.ontology_node.end()) {
@@ -190,4 +177,4 @@ FileDoc JsonStorage::Load(std::istream& in) {
   }
 }
 
-}  // namespace ravel
+}  // namespace ravel::storage

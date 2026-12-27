@@ -131,7 +131,7 @@ std::vector<std::vector<RelationId>> FindCycleHints(const Graph& g) {
 constexpr std::size_t kShadowStart = 6;
 
 std::vector<std::uint8_t> FindHubHints(const Graph& g) {
-  const NodeId sz = g.next_id_node();
+  const NodeId sz = g.NodeSlotCount();
   constexpr std::uint16_t kMaxDegree = std::numeric_limits<std::uint8_t>::max();
   std::vector<std::uint16_t> degree(sz, 0);
   g.ForEachLiveRelation([&degree](const Relation& r) {

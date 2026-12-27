@@ -37,11 +37,13 @@ enum class LifeState : std::uint8_t {
 /// Owns the knowledge map and enforces its cross-entity invariants.
 class Graph {
  public:
-  [[nodiscard]] NodeId next_id_node() const noexcept {
-    return next_id_node_;
+  /// @return Number of allocated slots (index capacity), not the live node count.
+  [[nodiscard]] NodeId NodeSlotCount() const noexcept {
+    return static_cast<NodeId>(nodes_.size());
   }
-  [[nodiscard]] NodeId next_id_relation() const noexcept {
-    return next_id_relation_;
+  /// @return Number of allocated relation slots, not the live relation count.
+  [[nodiscard]] RelationId RelationSlotCount() const noexcept {
+    return static_cast<RelationId>(relations_.size());
   }
 
   /// @return Small node type dictionary by value (independent copy); copying is cheap.
@@ -145,7 +147,8 @@ class Graph {
   /// @pre The callback does not mutate this Graph.
   template <LiveNodeCallback Fn>
   void ForEachLiveNode(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    for (NodeId i = 0; i < next_id_node_; ++i) {
+    const NodeId slots = NodeSlotCount();
+    for (NodeId i = 0; i < slots; ++i) {
       if (HasNode(i) && !fn(nodes_[i])) {
         return;
       }
@@ -155,7 +158,8 @@ class Graph {
   /// @pre The callback does not mutate this Graph.
   template <LiveRelationCallback Fn>
   void ForEachLiveRelation(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
-    for (RelationId i = 0; i < next_id_relation_; ++i) {
+    const RelationId slots = RelationSlotCount();
+    for (RelationId i = 0; i < slots; ++i) {
       if (HasRelation(i) && !fn(relations_[i])) {
         return;
       }
@@ -191,10 +195,6 @@ class Graph {
   std::map<NodeId, std::vector<RelationId>> access_;
 
   std::vector<std::optional<Position>> positions_;
-
-  /// Next unused ids; ids are never reused.
-  NodeId next_id_node_ = 0;
-  RelationId next_id_relation_ = 0;
 
   static constexpr std::uint64_t kMaxEntities = 1000000;
 };
