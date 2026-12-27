@@ -1,5 +1,6 @@
 #include "controller.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <ranges>
 
@@ -16,7 +17,16 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
   try {
     const ravel::storage::FileDoc cur = ravel::storage::JsonStorage::Load(file);
     next.g = ravel::Graph::FromSnapshot(cur.snapshot);
-    next.allowed_cycles = cur.allowed_cycles;
+    // Keep user-allowed cycles whose edges all exist (never clear wholesale).
+    // Sort outer cycles only: inner order is traversal order matched by CycleHints().
+    next.allowed_cycles.reserve(cur.allowed_cycles.size());
+    for (const auto& cycle : cur.allowed_cycles) {
+      if (std::ranges::all_of(cycle,
+                              [&](ravel::RelationId id) { return next.g.HasRelation(id); })) {
+        next.allowed_cycles.push_back(cycle);
+      }
+    }
+    std::ranges::sort(next.allowed_cycles);
     next.chronicle = ravel::app::CommandChronicle{};
     next.file_path = p;
     next.saved_bookmark_ = 0;

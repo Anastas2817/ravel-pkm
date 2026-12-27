@@ -421,6 +421,32 @@ TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
   EXPECT_TRUE(c.CycleHints().empty());
 }
 
+TEST_F(ControllerIoTest, OpenFiltersAllowedCyclesByLiveRelations) {
+  // Циклы с мёртвыми/несуществующими рёбрами отбрасываются при Open, живые
+  // пользовательские циклы сохраняются (и внутренний порядок обхода в них не трогается).
+  ravel::Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  g.AddNode("A", "nt");
+  g.AddNode("B", "nt");
+  g.AddNode("C", "nt");
+  g.AddRelation(0, 1, "rt");
+  g.AddRelation(1, 2, "rt");
+  g.AddRelation(2, 0, "rt");
+  {
+    std::ofstream out(good_path_, std::ios::binary);
+    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {{7, 8}, {1, 2, 0}, {2, 0}}}, out);
+  }
+
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  const fs::path resaved = temp_dir_.path() / "resaved.json";
+  ASSERT_TRUE(c.SaveAs(resaved).has_value());
+  std::ifstream in(resaved, std::ios::binary);
+  const auto doc = ravel::storage::JsonStorage::Load(in);
+  EXPECT_EQ(doc.allowed_cycles, (std::vector<std::vector<ravel::RelationId>>{{1, 2, 0}, {2, 0}}));
+}
+
 TEST_F(ControllerIoTest, RelationsFollowsDeleteAndUndo) {
   WriteGraphWithOntology(good_path_);
   ravel::app::Controller c;
