@@ -1132,3 +1132,13 @@ TEST(StorageLoad, NegativeIdsRejected) {
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
   }
 }
+
+TEST(StorageSave, InvalidUtf8ThrowsRuntimeError) {
+  // nlohmann при dump(2) кидает json::type_error на невалидном UTF-8 — наружу должен
+  // уходить единый для Save std::runtime_error, а не сырой json::exception.
+  GraphSnapshot src;
+  src.nodes.push_back(ravel::NodeSnapshot{
+      0, std::string{static_cast<char>(0xFF), static_cast<char>(0xFE)}, "t", "", 1, {0.0, 0.0}});
+  std::stringstream out;
+  EXPECT_THROW(JsonStorage::Save({src, {}}, out), std::runtime_error);
+}

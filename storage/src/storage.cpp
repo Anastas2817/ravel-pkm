@@ -204,19 +204,26 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   if (!out) {
     throw std::runtime_error("JsonStorage::Save: output stream is in fail state");
   }
-  json j;
-  j["format_version"] = kFormatVersion;
-  WriteNodeTypes(f.snapshot.ontology_node, j);
-  WriteRelationTypes(f.snapshot.ontology_relation, j);
-  WriteNodes(f.snapshot.nodes, j);
-  WriteRelations(f.snapshot.relations, j);
+  std::string serialized;
+  try {
+    json j;
+    j["format_version"] = kFormatVersion;
+    WriteNodeTypes(f.snapshot.ontology_node, j);
+    WriteRelationTypes(f.snapshot.ontology_relation, j);
+    WriteNodes(f.snapshot.nodes, j);
+    WriteRelations(f.snapshot.relations, j);
 
-  j["allowed_cycles"] = json::array();
-  for (const auto& cycle : f.allowed_cycles) {
-    j["allowed_cycles"].push_back(cycle);
+    j["allowed_cycles"] = json::array();
+    for (const auto& cycle : f.allowed_cycles) {
+      j["allowed_cycles"].push_back(cycle);
+    }
+    serialized = j.dump(2);
+  } catch (const json::exception& e) {
+    // E.g. type_error.316 on invalid UTF-8 in strings; bad_alloc stays uncaught.
+    throw std::runtime_error(std::string("JsonStorage::Save: ") + e.what());
   }
 
-  out << j.dump(2);
+  out << serialized;
 
   if (!out) {
     throw std::runtime_error("JsonStorage::Save: failed to write");
