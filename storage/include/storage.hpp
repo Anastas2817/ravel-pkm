@@ -18,9 +18,12 @@ struct FileDoc {
 
 class JsonStorage {
  public:
-  // Syntax and structure only; graph semantics are not validated here
-  // (that is Graph::FromSnapshot's job on Load).
+  // Syntax, JSON types and known keys only; cross-entity graph semantics are
+  // left to Graph::FromSnapshot. Unknown keys (incl. legacy positions/next_id_*)
+  // and duplicate ontology names are rejected.
+  /// @throws std::runtime_error on invalid JSON, unknown keys or I/O failure.
   static void Save(const FileDoc& f, std::ostream& out);
+  /// @throws std::runtime_error on malformed input, unknown keys or wrong format_version.
   static FileDoc Load(std::istream& in);
   static constexpr std::uint64_t kFormatVersion = 4;
 };

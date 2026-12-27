@@ -5,6 +5,10 @@
 #include "storage.hpp"
 
 #include <algorithm>
+#include <format>
+#include <initializer_list>
+#include <string>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -13,8 +17,111 @@ using nlohmann::json;
 namespace ravel::storage {
 namespace {
 
+void CheckKnownKeys(const json& obj, std::initializer_list<std::string_view> allowed,
+                    std::string_view context) {
+  if (!obj.is_object()) {
+    throw std::runtime_error(std::format("JsonStorage::Load: {} must be object", context));
+  }
+  for (const auto& item : obj.items()) {
+    const std::string& key = item.key();
+    const bool known = std::ranges::any_of(allowed, [&](std::string_view k) { return k == key; });
+    if (!known) {
+      throw std::runtime_error(
+          std::format("JsonStorage::Load: unknown key '{}' in {}", key, context));
+    }
+  }
+}
+
+std::uint64_t ReadUnsignedField(const json& obj, const char* key, std::string_view context) {
+  const json& value = obj.at(key);
+  if (!value.is_number_unsigned()) {
+    throw std::runtime_error(
+        std::format("JsonStorage::Load: {}.{} must be non-negative integer", context, key));
+  }
+  return value.get<std::uint64_t>();
+}
+
+NodeTypeSnapshots ParseNodeTypes(const json& arr) {
+  if (!arr.is_array()) {
+    throw std::runtime_error("JsonStorage::Load: node_types must be array");
+  }
+  NodeTypeSnapshots result;
+  for (const json& el : arr) {
+    CheckKnownKeys(el, {"name", "color", "shape", "frame_color"}, "node_type");
+    const std::string name = el.at("name").get<std::string>();
+    if (result.contains(name)) {
+      throw std::runtime_error(std::format("JsonStorage::Load: repeated NodeType name '{}'", name));
+    }
+    result.emplace(
+        name, NodeTypeSnapshot{el.at("color").get<std::string>(), el.at("shape").get<std::string>(),
+                               el.at("frame_color").get<std::string>()});
+  }
+  return result;
+}
+
+RelationTypeSnapshots ParseRelationTypes(const json& arr) {
+  if (!arr.is_array()) {
+    throw std::runtime_error("JsonStorage::Load: relation_types must be array");
+  }
+  RelationTypeSnapshots result;
+  for (const json& el : arr) {
+    CheckKnownKeys(el, {"name", "color", "arrow", "symmetric", "transitive"}, "relation_type");
+    const std::string name = el.at("name").get<std::string>();
+    if (result.contains(name)) {
+      throw std::runtime_error(
+          std::format("JsonStorage::Load: repeated RelationType name '{}'", name));
+    }
+    result.emplace(name, RelationTypeSnapshot{
+                             el.at("color").get<std::string>(), el.at("arrow").get<std::string>(),
+                             el.at("symmetric").get<bool>(), el.at("transitive").get<bool>()});
+  }
+  return result;
+}
+
+Position ParsePosition(const json& obj) {
+  CheckKnownKeys(obj, {"x", "y"}, "position");
+  return Position(obj.at("x").get<double>(), obj.at("y").get<double>());
+}
+
+std::vector<NodeSnapshot> ParseNodes(const json& arr) {
+  if (!arr.is_array()) {
+    throw std::runtime_error("JsonStorage::Load: nodes must be array");
+  }
+  std::vector<NodeSnapshot> result;
+  result.reserve(arr.size());
+  for (const json& el : arr) {
+    CheckKnownKeys(el, {"id", "title", "type", "description", "size", "position"}, "node");
+    result.push_back(NodeSnapshot{
+        static_cast<NodeId>(ReadUnsignedField(el, "id", "node")), el.at("title").get<std::string>(),
+        el.at("type").get<std::string>(), el.value("description", std::string{}),
+        el.value("size", 1.0), ParsePosition(el.at("position"))});
+  }
+  return result;
+}
+
+std::vector<RelationSnapshot> ParseRelations(const json& arr) {
+  if (!arr.is_array()) {
+    throw std::runtime_error("JsonStorage::Load: relations must be array");
+  }
+  std::vector<RelationSnapshot> result;
+  result.reserve(arr.size());
+  for (const json& el : arr) {
+    CheckKnownKeys(el, {"id", "from", "to", "type", "description"}, "relation");
+    result.push_back(
+        RelationSnapshot{static_cast<RelationId>(ReadUnsignedField(el, "id", "relation")),
+                         static_cast<NodeId>(ReadUnsignedField(el, "from", "relation")),
+                         static_cast<NodeId>(ReadUnsignedField(el, "to", "relation")),
+                         el.at("type").get<std::string>(), el.value("description", std::string{})});
+  }
+  return result;
+}
+
 std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value) {
+  if (!value.is_array()) {
+    throw std::runtime_error("JsonStorage::Load: allowed_cycles must be array");
+  }
   std::vector<std::vector<RelationId>> allowed_cycles;
+  allowed_cycles.reserve(value.size());
   for (const json& el : value) {
     if (!el.is_array()) {
       throw std::runtime_error("JsonStorage::Load: allowed_cycles el must be array");
@@ -33,39 +140,34 @@ std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value) {
   return allowed_cycles;
 }
 
-}  // namespace
-
-void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
-  if (!out) {
-    throw std::runtime_error("JsonStorage::Save: output stream is in fail state");
+void WriteNodeTypes(const NodeTypeSnapshots& types, json& out) {
+  out["node_types"] = json::array();
+  for (const auto& [name, type] : types) {
+    json obj;
+    obj["name"] = name;
+    obj["color"] = type.color;
+    obj["shape"] = type.shape;
+    obj["frame_color"] = type.frame_color;
+    out["node_types"].push_back(std::move(obj));
   }
-  json j;
-  const GraphSnapshot g = f.snapshot;
-  j["format_version"] = kFormatVersion;
+}
 
-  j["node_types"] = json::array();
-  for (const auto& [name, node_type] : g.ontology_node) {
-    json type;
-    type["name"] = name;
-    type["color"] = node_type.color;
-    type["shape"] = node_type.shape;
-    type["frame_color"] = node_type.frame_color;
-    j["node_types"].push_back(type);
+void WriteRelationTypes(const RelationTypeSnapshots& types, json& out) {
+  out["relation_types"] = json::array();
+  for (const auto& [name, type] : types) {
+    json obj;
+    obj["name"] = name;
+    obj["color"] = type.color;
+    obj["arrow"] = type.arrow;
+    obj["symmetric"] = type.symmetric;
+    obj["transitive"] = type.transitive;
+    out["relation_types"].push_back(std::move(obj));
   }
+}
 
-  j["relation_types"] = json::array();
-  for (const auto& [name, relation_type] : g.ontology_relation) {
-    json type;
-    type["name"] = name;
-    type["color"] = relation_type.color;
-    type["arrow"] = relation_type.arrow;
-    type["symmetric"] = relation_type.symmetric;
-    type["transitive"] = relation_type.transitive;
-    j["relation_types"].push_back(type);
-  }
-
-  j["nodes"] = json::array();
-  for (const auto& node : g.nodes) {
+void WriteNodes(const std::vector<NodeSnapshot>& nodes, json& out) {
+  out["nodes"] = json::array();
+  for (const auto& node : nodes) {
     json obj;
     obj["id"] = node.id;
     obj["title"] = node.title;
@@ -76,15 +178,14 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
     if (node.size != 1) {
       obj["size"] = node.size;
     }
-    json pos;
-    pos["x"] = node.position.x;
-    pos["y"] = node.position.y;
-    obj["position"] = pos;
-    j["nodes"].push_back(obj);
+    obj["position"] = json{{"x", node.position.x}, {"y", node.position.y}};
+    out["nodes"].push_back(std::move(obj));
   }
+}
 
-  j["relations"] = json::array();
-  for (const auto& relation : g.relations) {
+void WriteRelations(const std::vector<RelationSnapshot>& relations, json& out) {
+  out["relations"] = json::array();
+  for (const auto& relation : relations) {
     json obj;
     obj["id"] = relation.id;
     obj["from"] = relation.from;
@@ -93,8 +194,22 @@ void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
     if (!relation.description.empty()) {
       obj["description"] = relation.description;
     }
-    j["relations"].push_back(obj);
+    out["relations"].push_back(std::move(obj));
   }
+}
+
+}  // namespace
+
+void JsonStorage::Save(const FileDoc& f, std::ostream& out) {
+  if (!out) {
+    throw std::runtime_error("JsonStorage::Save: output stream is in fail state");
+  }
+  json j;
+  j["format_version"] = kFormatVersion;
+  WriteNodeTypes(f.snapshot.ontology_node, j);
+  WriteRelationTypes(f.snapshot.ontology_relation, j);
+  WriteNodes(f.snapshot.nodes, j);
+  WriteRelations(f.snapshot.relations, j);
 
   j["allowed_cycles"] = json::array();
   for (const auto& cycle : f.allowed_cycles) {
@@ -113,55 +228,29 @@ FileDoc JsonStorage::Load(std::istream& in) {
     throw std::runtime_error("JsonStorage::Load: input stream is in fail state");
   }
   try {
-    json j = json::parse(in);
+    const json j = json::parse(in);
+    CheckKnownKeys(
+        j,
+        {"format_version", "node_types", "relation_types", "nodes", "relations", "allowed_cycles"},
+        "root");
     const auto& fv = j.at("format_version");
     if (!fv.is_number_unsigned() || fv != kFormatVersion) {
-      throw std::runtime_error("JsonStorage::Load: wrong format_version");
-    }
-    GraphSnapshot g;
-    for (const json& el : j.at("node_types")) {
-      const std::string name = el.at("name").get<std::string>();
-      if (g.ontology_node.find(name) != g.ontology_node.end()) {
-        throw std::runtime_error("JsonStorage::Load: repeated NodeTypes");
-      }
-      g.ontology_node.emplace(name, NodeTypeSnapshot{el.at("color").get<std::string>(),
-                                                     el.at("shape").get<std::string>(),
-                                                     el.at("frame_color").get<std::string>()});
-    }
-    for (const json& el : j.at("relation_types")) {
-      const std::string name = el.at("name").get<std::string>();
-      if (g.ontology_relation.find(name) != g.ontology_relation.end()) {
-        throw std::runtime_error("JsonStorage::Load: repeated RelationTypes");
-      }
-      g.ontology_relation.emplace(
-          name,
-          RelationTypeSnapshot(el.at("color").get<std::string>(), el.at("arrow").get<std::string>(),
-                               el.at("symmetric").get<bool>(), el.at("transitive").get<bool>()));
-    }
-    for (const json& el : j.at("nodes")) {
-      const json& pos_json = el.at("position");
-      if (!pos_json.is_object()) {
-        throw std::runtime_error("JsonStorage::Load: node position must be an object");
-      }
-      g.nodes.push_back(
-          NodeSnapshot{el.at("id").get<NodeId>(), el.at("title").get<std::string>(),
-                       el.at("type").get<std::string>(), el.value("description", std::string{}),
-                       el.value("size", 1.0),
-                       Position(pos_json.at("x").get<double>(), pos_json.at("y").get<double>())});
-    }
-    for (const json& el : j.at("relations")) {
-      g.relations.push_back(RelationSnapshot{
-          el.at("id").get<RelationId>(), el.at("from").get<NodeId>(), el.at("to").get<NodeId>(),
-          el.at("type").get<std::string>(), el.value("description", std::string{})});
+      throw std::runtime_error(
+          std::format("JsonStorage::Load: wrong format_version (expected {})", kFormatVersion));
     }
 
+    GraphSnapshot g;
+    g.ontology_node = ParseNodeTypes(j.at("node_types"));
+    g.ontology_relation = ParseRelationTypes(j.at("relation_types"));
+    g.nodes = ParseNodes(j.at("nodes"));
+    g.relations = ParseRelations(j.at("relations"));
     const std::vector<std::vector<RelationId>> allowed_cycles =
         ParseAllowedCycles(j.at("allowed_cycles"));
 
     if (!in) {
       throw std::runtime_error("JsonStorage::Load: stream error");
     }
-    return FileDoc{.snapshot = g, .allowed_cycles = allowed_cycles};
+    return FileDoc{.snapshot = std::move(g), .allowed_cycles = allowed_cycles};
   } catch (const json::exception& e) {
     throw std::runtime_error(std::string("JsonStorage::Load: ") + e.what());
   }

@@ -94,7 +94,6 @@ TEST(StorageLoad, WrongFormatVersion) {
             "relation_types": [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -107,7 +106,6 @@ TEST(StorageLoad, WrongFormatVersion) {
             "relation_types": [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -121,7 +119,6 @@ TEST(StorageLoad, WrongFormatVersion) {
             "relation_types": [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -136,7 +133,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -149,7 +145,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
             "node_types" : [],
             "nodes" : [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -162,7 +157,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
             "node_types" : [],
             "relation_types" : [],
             "relations" : [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -175,7 +169,6 @@ TEST(StorageLoad, AbsenceOfAnObject) {
             "node_types" : [],
             "relation_types" : [],
             "nodes" : [],
-            "positions": [],
             "allowed_cycles" : []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -204,7 +197,6 @@ TEST(StorageLoad, WrongTypeObject) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -218,7 +210,6 @@ TEST(StorageLoad, WrongTypeObject) {
             "relation_types" : "wtf",
             "nodes" : [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -232,7 +223,6 @@ TEST(StorageLoad, WrongTypeObject) {
             "relation_types" : [],
             "nodes" : "gg",
             "relations" : [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -246,7 +236,6 @@ TEST(StorageLoad, WrongTypeObject) {
             "relation_types" : [],
             "nodes" : [],
             "relations" : 97097,
-            "positions": [],
             "allowed_cycles" : []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -260,7 +249,6 @@ TEST(StorageLoad, WrongTypeObject) {
             "relation_types" : [],
             "nodes" : [],
             "relations" : [],
-            "positions": [],
             "allowed_cycles" : 68626
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -279,7 +267,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -296,7 +283,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -313,7 +299,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -330,7 +315,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -347,7 +331,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -364,7 +347,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -381,7 +363,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -398,7 +379,6 @@ TEST(StorageLoad, StrangeNodeType) {
             "relation_types" : [],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -415,7 +395,6 @@ TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
           "relation_types": [],
           "nodes": [],
           "relations": [],
-          "positions": [],
           "allowed_cycles": []
       })"};
 
@@ -434,7 +413,6 @@ TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
           ],
           "nodes": [],
           "relations": [],
-          "positions": [],
           "allowed_cycles": []
       })"};
 
@@ -455,7 +433,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -471,7 +448,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -487,7 +463,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -503,7 +478,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -519,7 +493,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -535,7 +508,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -551,7 +523,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -567,7 +538,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -583,7 +553,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -599,7 +568,6 @@ TEST(StorageLoad, StrangeRelationType) {
             ],
             "nodes": [],
             "relations": [],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -749,7 +717,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"from": 1, "to": 3, "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -765,7 +732,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "to": 3, "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -781,7 +747,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": 1, "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -797,7 +762,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": 1, "to": 3,
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -813,7 +777,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": [], "from": 1, "to": 3, "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -829,7 +792,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": "функция", "to": 3, "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -845,7 +807,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": 1, "to": "3", "type": "is_defined_on",
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -861,7 +822,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": 1, "to": 3, "type": 567,
                "description": "степенная функция с натуральным показателем задана на всей прямой"}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -877,7 +837,6 @@ TEST(StorageLoad, StrangeRelation) {
               {"id": 5, "from": 1, "to": 3, "type": "is_defined_on",
                "description": []}
             ],
-            "positions": [],
             "allowed_cycles": []
         })"};
     EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -911,7 +870,6 @@ TEST(StorageLoad, RepeatedNodeTypeName) {
           "relation_types" : [],
           "nodes": [],
           "relations": [],
-          "positions": [],
           "allowed_cycles": []
       })"};
   EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -933,7 +891,6 @@ TEST(StorageLoad, RepeatedRelationTypeName) {
           ],
           "nodes": [],
           "relations": [],
-          "positions": [],
           "allowed_cycles": []
       })"};
   EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
@@ -1086,7 +1043,6 @@ TEST(StorageLoad, NextIdFieldsNotRequired) {
           "relation_types": [],
           "nodes": [],
           "relations": [],
-          "positions": [],
           "allowed_cycles": []
       })"};
   EXPECT_NO_THROW((void)JsonStorage::Load(ss));
@@ -1124,4 +1080,55 @@ TEST(StorageSave, PositionInsideNodeWithoutTopLevelPositions) {
   const GraphSnapshot dest = JsonStorage::Load(in).snapshot;
   ASSERT_EQ(dest.nodes.size(), 1u);
   EXPECT_EQ(dest.nodes[0].position, (ravel::Position{3.5, -2.0}));
+}
+
+TEST(StorageLoad, UnknownKeysRejected) {
+  // Лишний ключ на верхнем уровне (в т.ч. устаревший positions) отклоняется явно.
+  {
+    std::stringstream ss{R"({
+            "format_version": 4, "node_types": [], "relation_types": [],
+            "nodes": [], "relations": [], "positions": [], "allowed_cycles": []
+        })"};
+    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+  }
+  // Лишний ключ в объекте узла.
+  {
+    std::stringstream ss{R"({
+            "format_version": 4, "node_types": [], "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t",
+                         "position": {"x": 0, "y": 0}, "color": "red"}],
+            "relations": [], "allowed_cycles": []
+        })"};
+    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+  }
+  // Лишний ключ внутри position.
+  {
+    std::stringstream ss{R"({
+            "format_version": 4, "node_types": [], "relation_types": [],
+            "nodes": [{"id": 1, "title": "n", "type": "t",
+                         "position": {"x": 0, "y": 0, "z": 1}}],
+            "relations": [], "allowed_cycles": []
+        })"};
+    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+  }
+}
+
+TEST(StorageLoad, NegativeIdsRejected) {
+  // Без проверки is_number_unsigned() отрицательный id молча заворачивался бы в uint64_t.
+  {
+    std::stringstream ss{R"({
+            "format_version": 4, "node_types": [], "relation_types": [],
+            "nodes": [{"id": -1, "title": "n", "type": "t", "position": {"x": 0, "y": 0}}],
+            "relations": [], "allowed_cycles": []
+        })"};
+    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+  }
+  {
+    std::stringstream ss{R"({
+            "format_version": 4, "node_types": [], "relation_types": [], "nodes": [],
+            "relations": [{"id": 0, "from": -1, "to": 0, "type": "rt"}],
+            "allowed_cycles": []
+        })"};
+    EXPECT_THROW(JsonStorage::Load(ss), std::runtime_error);
+  }
 }
