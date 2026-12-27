@@ -4,7 +4,6 @@
 #include <cassert>
 #include <cmath>
 #include <format>
-#include <unordered_set>
 
 namespace ravel {
 
@@ -112,9 +111,11 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
 
   // apply (Dead placeholders for gaps via resize defaults)
   const std::size_t slots = static_cast<std::size_t>(id) + 1;
-  nodes_.resize(slots);
-  positions_.resize(slots, Position{0.0, 0.0});
-  node_states_.resize(slots, LifeState::Dead);
+  if (nodes_.size() < slots) {
+    nodes_.resize(slots);
+    positions_.resize(slots, Position{0.0, 0.0});
+    node_states_.resize(slots, LifeState::Dead);
+  }
   nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
   positions_[id] = position;
   node_states_[id] = LifeState::Alive;
@@ -184,8 +185,11 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
   ReserveAccess(from, to);
 
   // apply (Dead placeholders for gaps via resize defaults)
-  relations_.resize(static_cast<std::size_t>(id) + 1);
-  relation_states_.resize(static_cast<std::size_t>(id) + 1, LifeState::Dead);
+  const std::size_t slots = static_cast<std::size_t>(id) + 1;
+  if (relations_.size() < slots) {
+    relations_.resize(slots);
+    relation_states_.resize(slots, LifeState::Dead);
+  }
   relations_[id] = Relation{id, from, to, std::move(type), std::move(description)};
   relation_states_[id] = LifeState::Alive;
   access_[from].push_back(id);
@@ -351,95 +355,32 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
   }
 }
 
-namespace {
-
-using LiveNodeIds = std::unordered_set<NodeId>;
-
-LiveNodeIds ValidateSnapshotNodes(const GraphSnapshot& src, std::uint64_t max_entities) {
-  LiveNodeIds alive_nodes;
-  for (const NodeSnapshot& node : src.nodes) {
-    if (!src.ontology_node.contains(node.type)) {
-      throw std::runtime_error("Graph::FromSnapshot node with non-existent type");
-    }
-    if (!alive_nodes.insert(node.id).second) {
-      throw std::runtime_error("Graph::FromSnapshot node with repeated id");
-    }
-    if (node.id >= max_entities) {
-      throw std::runtime_error("Graph::FromSnapshot node id >= limit");
-    }
-    if (!IsPositiveFinite(node.size)) {
-      throw std::runtime_error("Graph::FromSnapshot node with non-positive/nan/inf size");
-    }
-    if (!std::isfinite(node.position.x) || !std::isfinite(node.position.y)) {
-      throw std::runtime_error("Graph::FromSnapshot node with nan/inf position");
-    }
-  }
-  return alive_nodes;
-}
-
-void ValidateSnapshotRelations(const GraphSnapshot& src, const LiveNodeIds& alive_nodes,
-                               std::uint64_t max_entities) {
-  std::unordered_set<RelationId> alive_relations;
-  for (const RelationSnapshot& relation : src.relations) {
-    if (!src.ontology_relation.contains(relation.type)) {
-      throw std::runtime_error("Graph::FromSnapshot relation with non-existent type");
-    }
-    if (!alive_nodes.contains(relation.from)) {
-      throw std::runtime_error("Graph::FromSnapshot relation with non-existent from");
-    }
-    if (!alive_nodes.contains(relation.to)) {
-      throw std::runtime_error("Graph::FromSnapshot relation with non-existent to");
-    }
-    if (!alive_relations.insert(relation.id).second) {
-      throw std::runtime_error("Graph::FromSnapshot relation with repeated id");
-    }
-    if (relation.id >= max_entities) {
-      throw std::runtime_error("Graph::FromSnapshot relation id >= limit");
-    }
-  }
-}
-
-template <typename T>
-NodeId SlotsNeeded(const std::vector<T>& items) {
-  NodeId slots = 0;
-  for (const T& item : items) {
-    slots = std::max(slots, item.id + 1);
-  }
-  return slots;
-}
-
-}  // namespace
-
 Graph Graph::FromSnapshot(const GraphSnapshot& src) {
-  // validate (also runs for a types-only snapshot)
-  const LiveNodeIds alive_nodes = ValidateSnapshotNodes(src, kMaxEntities);
-  ValidateSnapshotRelations(src, alive_nodes, kMaxEntities);
-
-  // apply; slot count is max live id + 1, historical gaps stay Dead (ADR-002).
   Graph g;
   g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
 
-  const NodeId node_slots = SlotsNeeded(src.nodes);
-  g.nodes_ = std::vector<Node>(node_slots, Node(0, "", "", "", 1.0));
-  g.positions_ = std::vector<Position>(node_slots, Position{0.0, 0.0});
-  g.node_states_ = std::vector<LifeState>(node_slots, LifeState::Dead);
-  for (const NodeSnapshot& node : src.nodes) {
-    g.nodes_[node.id] = Node{node.id, node.title, node.type, node.description, node.size};
-    g.positions_[node.id] = node.position;
-    g.node_states_[node.id] = LifeState::Alive;
+  // Reserve by the last id without sorting: Save/SaveAs writes ascending ids (so
+  // back() is max), and an unsorted hand-edited snapshot simply falls back to
+  // amortized growth. Out-of-range ids skip reserve and are rejected in Insert*.
+  if (!src.nodes.empty() && src.nodes.back().id < kMaxEntities) {
+    g.ReserveNode(src.nodes.back().id + 1);
+  }
+  if (!src.relations.empty() && src.relations.back().id < kMaxEntities) {
+    g.ReserveRelation(src.relations.back().id + 1);
   }
 
-  const RelationId rel_slots = SlotsNeeded(src.relations);
-  g.relations_ = std::vector<Relation>(rel_slots, Relation(0, 0, 0, "", ""));
-  g.relation_states_ = std::vector<LifeState>(rel_slots, LifeState::Dead);
-  for (const RelationSnapshot& relation : src.relations) {
-    g.relations_[relation.id] =
-        Relation{relation.id, relation.from, relation.to, relation.type, relation.description};
-    g.relation_states_[relation.id] = LifeState::Alive;
-    g.access_[relation.from].push_back(relation.id);
-    if (relation.to != relation.from) {
-      g.access_[relation.to].push_back(relation.id);
+  try {
+    // Nodes before relations so InsertRelation sees live endpoints; all graph
+    // invariants (types, ids, sizes, positions, duplicate edges) are enforced by Insert*.
+    for (const NodeSnapshot& node : src.nodes) {
+      g.InsertNode(node.id, node.title, node.type, node.description, node.size, node.position);
     }
+    for (const RelationSnapshot& relation : src.relations) {
+      g.InsertRelation(relation.id, relation.from, relation.to, relation.type,
+                       relation.description);
+    }
+  } catch (const DomainError& e) {
+    throw std::runtime_error(std::string("Graph::FromSnapshot: ") + e.what());
   }
 
   return g;

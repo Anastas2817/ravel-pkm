@@ -1106,14 +1106,26 @@ TEST(GraphFromSnapshot, EntityIdAtLimitRejectedWithoutAllocation) {
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(kMaxEntities, "n", "nt");
-    ExpectSnapshotError(src, "Graph::FromSnapshot node id >= limit");
+    ExpectSnapshotError(src,
+                        "Graph::FromSnapshot: Graph::InsertNode id=1000000 exceeds limit 1000000");
   }
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(0, "n", "nt");
     src.relations.emplace_back(kMaxEntities, 0, 0, "rt");
-    ExpectSnapshotError(src, "Graph::FromSnapshot relation id >= limit");
+    ExpectSnapshotError(
+        src, "Graph::FromSnapshot: Graph::InsertRelation id=1000000 exceeds limit 1000000");
   }
+}
+
+TEST(GraphFromSnapshot, DuplicateEdgeTupleRejectedViaInsert) {
+  // InsertRelation отклоняет дубль (from, to, type) — FromSnapshot наследует проверку.
+  auto src = SnapshotWithTypes();
+  src.nodes.emplace_back(0, "a", "nt");
+  src.nodes.emplace_back(1, "b", "nt");
+  src.relations.emplace_back(0, 0, 1, "rt");
+  src.relations.emplace_back(1, 0, 1, "rt");
+  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
 }
 
 TEST(GraphAddNode, TailDeleteDoesNotReuseSlotWithinSession) {
