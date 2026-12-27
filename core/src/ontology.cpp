@@ -26,10 +26,10 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
       if (!IsHexColor(type.color) || !IsHexColor(type.frame_color)) {
         throw std::runtime_error("Ontology::FromSnapshot invalid node type color");
       }
-      o.ontology_node_.try_emplace(
-          name, NodeType{type.color, ShapeFromString(type.shape), type.frame_color});
+      o.ontology_node_.try_emplace(name,
+                                   NodeType{type.color, ParseShape(type.shape), type.frame_color});
     }
-  } catch (const std::out_of_range&) {
+  } catch (const DomainError&) {
     throw std::runtime_error("Ontology::FromSnapshot invalid node type shape");
   }
   try {
@@ -37,10 +37,10 @@ Ontology Ontology::FromSnapshot(const NodeTypeSnapshots& ontology_node,
       if (!IsHexColor(type.color)) {
         throw std::runtime_error("Ontology::FromSnapshot invalid relation type color");
       }
-      o.ontology_relation_.try_emplace(name, RelationType{type.color, ArrowFromString(type.arrow),
-                                                          type.symmetric, type.transitive});
+      o.ontology_relation_.try_emplace(
+          name, RelationType{type.color, ParseArrow(type.arrow), type.symmetric, type.transitive});
     }
-  } catch (const std::out_of_range&) {
+  } catch (const DomainError&) {
     throw std::runtime_error("Ontology::FromSnapshot invalid relation type arrow");
   }
   return o;
