@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <format>
+#include <tuple>
 
 namespace ravel {
 
@@ -171,15 +172,9 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
     throw DomainError(
         std::format("Graph::InsertRelation id={} dead endpoint from={} to={}", id, from, to));
   }
-  const auto access_it = access_.find(from);
-  if (access_it != access_.end()) {
-    for (const RelationId rel_id : access_it->second) {
-      const Relation& rel = relations_[rel_id];
-      if (rel.from == from && rel.to == to && rel.type == type) {
-        throw DomainError(std::format(
-            "Graph::InsertRelation id={} duplicate from={} to={} type='{}'", id, from, to, type));
-      }
-    }
+  if (ResolveRelationId(from, to, type).has_value()) {
+    throw DomainError(std::format("Graph::InsertRelation id={} duplicate from={} to={} type='{}'",
+                                  id, from, to, type));
   }
   // Reserve node/relation/access capacity upfront so resize and push_back below never allocate.
   ReserveRelation(id + 1);
@@ -208,6 +203,11 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   }
   if (!ontology_.HasRelationType(type)) {
     throw DomainError(std::format("Graph::ChangeRelation id={} non-existent type '{}'", id, type));
+  }
+  const Relation& cur = relations_[id];
+  if (const auto dup = ResolveRelationId(cur.from, cur.to, type); dup.has_value() && *dup != id) {
+    throw DomainError(std::format("Graph::ChangeRelation id={} duplicate from={} to={} type='{}'",
+                                  id, cur.from, cur.to, type));
   }
 
   // apply
@@ -305,16 +305,12 @@ void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
   }
 }
 
-void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>& rel_ids) {
-  // validate
-  for (const NodeId id : node_ids) {
-    if (id >= node_states_.size() || node_states_[id] != LifeState::Restorable) {
-      throw DomainError(std::format("Graph::Restore non-Restorable Node id={}", id));
-    }
-  }
+void Graph::ValidateRestoreRelations(const std::set<NodeId>& node_ids,
+                                     const std::set<RelationId>& rel_ids) const {
   const auto available = [this, &node_ids](NodeId id) {
     return HasNode(id) || node_ids.contains(id);
   };
+  std::set<std::tuple<NodeId, NodeId, std::string>> batch_tuples;
   for (const RelationId id : rel_ids) {
     if (id >= relation_states_.size() || relation_states_[id] != LifeState::Restorable) {
       throw DomainError(std::format("Graph::Restore non-Restorable Relation id={}", id));
@@ -324,7 +320,25 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
           std::format("Graph::Restore Relation id={} endpoint is not alive (from={} to={})", id,
                       relations_[id].from, relations_[id].to));
     }
+    const Relation& cur = relations_[id];
+    const bool live_duplicate = HasNode(cur.from) && HasNode(cur.to) &&
+                                ResolveRelationId(cur.from, cur.to, cur.type).has_value();
+    if (live_duplicate || !batch_tuples.emplace(cur.from, cur.to, cur.type).second) {
+      throw DomainError(
+          std::format("Graph::Restore Relation id={} duplicate from={} to={} type='{}'", id,
+                      cur.from, cur.to, cur.type));
+    }
   }
+}
+
+void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>& rel_ids) {
+  // validate
+  for (const NodeId id : node_ids) {
+    if (id >= node_states_.size() || node_states_[id] != LifeState::Restorable) {
+      throw DomainError(std::format("Graph::Restore non-Restorable Node id={}", id));
+    }
+  }
+  ValidateRestoreRelations(node_ids, rel_ids);
 
   // prepare access_ before touching any state so a failed allocation leaves the graph unchanged
   std::set<NodeId> missing_access;

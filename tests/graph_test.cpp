@@ -1233,6 +1233,43 @@ TEST(GraphFromSnapshot, DuplicateEdgeTupleRejectedViaInsert) {
   EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
 }
 
+TEST(GraphRelationUniqueness, ChangeRelationRejectsDuplicateAndAllowsSelf) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  g.AddRelationType("rt2", "#445566", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("a", "nt");
+  const NodeId b = g.AddNode("b", "nt");
+  const RelationId r1 = g.AddRelation(a, b, "rt", "first");
+  g.AddRelation(a, b, "rt2");
+
+  const Graph before = g;
+  EXPECT_THROW((void)g.ChangeRelation(r1, "rt2", "x"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  // Same type and description-only edits must not match the relation itself in access_.
+  const Relation prev = g.ChangeRelation(r1, "rt", "updated");
+  EXPECT_EQ(prev.description, "first");
+  EXPECT_EQ(g.GetRelation(r1).type, "rt");
+  EXPECT_EQ(g.GetRelation(r1).description, "updated");
+  (void)g.ChangeRelation(r1, "rt", "updated");
+}
+
+TEST(GraphRelationUniqueness, RestoreBatchAfterCascadeDeleteRoundTrips) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("a", "nt");
+  const NodeId b = g.AddNode("b", "nt");
+  g.AddRelation(a, b, "rt");
+  g.AddRelation(b, a, "rt");
+  const Graph before = g;
+
+  const auto deleted = g.Delete({a}, {});
+  g.Restore({a}, deleted);
+  EXPECT_TRUE(g.SessionEqual(before));
+}
+
 TEST(GraphAddNode, TailDeleteDoesNotReuseSlotWithinSession) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");

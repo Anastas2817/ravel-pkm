@@ -135,7 +135,8 @@ class Graph {
     return relations_[id];
   }
   /// @return Relation before the change, for undo.
-  /// @throws DomainError if the relation is dead or the type is unknown.
+  /// @throws DomainError if the relation is dead, the type is unknown, or (from, to, type)
+  /// duplicates another live relation.
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
   /// @return Id of the live relation matching from, to, and type, or std::nullopt if none.
   /// @throws DomainError if an endpoint is dead or the type is unknown.
@@ -159,8 +160,8 @@ class Graph {
 
   /// Restores soft-deleted nodes and relations as one undo step; restores nodes before relations.
   /// Every id must be Restorable; a relation endpoint must already be alive or listed in node_ids.
-  /// @throws DomainError if any id or relation endpoint violates these rules; nothing is restored
-  /// then.
+  /// @throws DomainError if any id or relation endpoint violates these rules, or restoring would
+  /// create a duplicate (from, to, type); nothing is restored then.
   void Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>& rel_ids);
   void RestoreNodes(const std::set<NodeId>& ids) {
     Restore(ids, {});
@@ -212,6 +213,10 @@ class Graph {
                             std::string description);
   /// Applies relation deletion after validation by Delete.
   void EraseRelations(const std::set<RelationId>& unique_ids);
+  /// Checks that all rel_ids are Restorable, endpoints live/listed, and no duplicate (from, to,
+  /// type).
+  void ValidateRestoreRelations(const std::set<NodeId>& node_ids,
+                                const std::set<RelationId>& rel_ids) const;
   void AssertSynced() const;
   void ReserveNode(NodeId needed);
   void ReserveRelation(RelationId needed);
