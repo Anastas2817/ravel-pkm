@@ -24,6 +24,7 @@
 // (вычисленное) позиционирование — инициализация, а не действие пользователя
 // (implementation.md R14, «политика позиций»), санкционный обход.
 
+#include "algorithms.hpp"
 #include "command.hpp"
 #include "controller.hpp"
 #include "graph.hpp"
@@ -126,6 +127,53 @@ std::string RandomType(Rng& rng) {
 
 std::string RandomNodeType(Rng& rng) {
   return std::string(kNodeTypes.at(rng.Below(2)));
+}
+
+std::size_t CheckAdvisorOracles(const ravel::Graph& g) {
+  const std::vector<std::vector<ravel::RelationId>> hints = ravel::FindCycleHints(g);
+  for (const auto& hint : hints) {
+    EXPECT_FALSE(hint.empty());
+    if (hint.empty() || !g.HasRelation(hint.front())) {
+      ADD_FAILURE() << "cycle hint is empty or contains a dead relation";
+      continue;
+    }
+    std::set<ravel::RelationId> edge_ids;
+    std::set<ravel::NodeId> vertices;
+    const ravel::Relation first = g.GetRelation(hint.front());
+    const ravel::NodeId start = first.from;
+    ravel::NodeId current = start;
+    for (const ravel::RelationId id : hint) {
+      if (!g.HasRelation(id)) {
+        ADD_FAILURE() << "cycle hint contains a dead relation";
+        continue;
+      }
+      const ravel::Relation relation = g.GetRelation(id);
+      EXPECT_EQ(relation.from, current) << "cycle hint edges do not form a path";
+      EXPECT_TRUE(edge_ids.insert(id).second) << "repeated relation id inside a hint";
+      EXPECT_TRUE(vertices.insert(relation.from).second) << "repeated vertex inside a hint";
+      EXPECT_EQ(relation.type, first.type) << "cycle hint crosses relation types";
+      EXPECT_FALSE(g.ResolveRelation(relation.type).symmetric);
+      current = relation.to;
+    }
+    EXPECT_EQ(current, start) << "cycle hint path is not closed";
+  }
+
+  std::vector<std::size_t> degree(g.NodeSlotCount(), 0);
+  g.ForEachLiveRelation([&degree](const ravel::Relation& relation) {
+    degree[relation.from] = std::min<std::size_t>(255, degree[relation.from] + 1);
+    if (relation.to != relation.from) {
+      degree[relation.to] = std::min<std::size_t>(255, degree[relation.to] + 1);
+    }
+    return true;
+  });
+  std::vector<std::uint8_t> expected(g.NodeSlotCount(), 0);
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    if (degree[i] >= 6) {
+      expected[i] = static_cast<std::uint8_t>(degree[i] - 5);
+    }
+  }
+  EXPECT_EQ(ravel::FindHubHints(g), expected);
+  return hints.size();
 }
 
 void RunFuzz(std::uint32_t seed) {
@@ -273,6 +321,7 @@ void RunFuzz(std::uint32_t seed) {
       RoundTrip(g);
     }
     CheckInvariants(g);
+    (void)CheckAdvisorOracles(g);
   }
 
   const ravel::Graph before_undo = g;  // оракул полного redo
@@ -634,8 +683,10 @@ DirectStats RunDirectGraphFuzz(std::uint32_t seed) {
       g.MoveNode(live[rng.Below(live.size())], {rng.Coord(), rng.Coord()});
     }
     CheckInvariants(g);
+    (void)CheckAdvisorOracles(g);
   }
   CheckInvariants(g);
+  (void)CheckAdvisorOracles(g);
   RoundTrip(g);
   return stats;
 }
@@ -651,6 +702,165 @@ TEST(GraphProperty, DirectNonChronicleMutationsRespectInvariants) {
   EXPECT_GT(total.restores_ok, 0U);
   EXPECT_GT(total.restores_rejected, 0U);
   EXPECT_GT(total.changes_rejected, 0U);
+}
+
+struct AdvisorStats {
+  std::size_t cycle_hints = 0;
+  std::size_t restores_ok = 0;
+  std::size_t restores_rejected = 0;
+};
+
+AdvisorStats operator+(AdvisorStats a, const AdvisorStats& b) {
+  return {a.cycle_hints + b.cycle_hints, a.restores_ok + b.restores_ok,
+          a.restores_rejected + b.restores_rejected};
+}
+
+AdvisorStats RunAdvisorFuzz(std::uint32_t seed) {
+  Rng rng(seed);
+  ravel::Graph g;
+  AddTypes(g);
+  for (int i = 0; i < 8; ++i) {
+    g.AddNode("n", "nt");
+  }
+  std::set<ravel::NodeId> restorable_nodes;
+  std::set<ravel::RelationId> restorable_relations;
+  AdvisorStats stats;
+
+  for (int step = 0; step < 150; ++step) {
+    const std::size_t dice = rng.Below(100);
+    if (dice < 18) {
+      g.AddNode("n", RandomNodeType(rng));
+    } else if (dice < 48) {
+      const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+      if (live.empty()) {
+        continue;
+      }
+      const ravel::NodeId from = live[rng.Below(live.size())];
+      const ravel::NodeId to = live[rng.Below(live.size())];
+      const std::string type = RandomType(rng);
+      if (!g.ResolveRelationId(from, to, type).has_value()) {
+        g.AddRelation(from, to, type);
+      }
+    } else if (dice < 62) {
+      const std::set<ravel::NodeId> nodes = RandomMaybeEmptySubset(LiveIdsOf(g), rng);
+      const std::set<ravel::RelationId> relations = RandomMaybeEmptySubset(LiveRelIdsOf(g), rng);
+      if (nodes.empty() && relations.empty()) {
+        continue;
+      }
+      const auto deleted = g.Delete(nodes, relations);
+      restorable_relations.insert(deleted.begin(), deleted.end());
+      restorable_nodes.insert(nodes.begin(), nodes.end());
+    } else if (dice < 72) {
+      const std::set<ravel::RelationId> relations = RandomMaybeEmptySubset(LiveRelIdsOf(g), rng);
+      if (relations.empty()) {
+        continue;
+      }
+      const auto deleted = g.Delete({}, relations);
+      restorable_relations.insert(deleted.begin(), deleted.end());
+    } else if (dice < 86) {
+      const std::set<ravel::NodeId> nodes = RandomSetSubset(restorable_nodes, rng);
+      const std::set<ravel::RelationId> relations = RandomSetSubset(restorable_relations, rng);
+      if (nodes.empty() && relations.empty()) {
+        continue;
+      }
+      try {
+        g.Restore(nodes, relations);
+        for (const ravel::NodeId id : nodes) {
+          restorable_nodes.erase(id);
+        }
+        for (const ravel::RelationId id : relations) {
+          restorable_relations.erase(id);
+        }
+        ++stats.restores_ok;
+      } catch (const ravel::DomainError&) {
+        ++stats.restores_rejected;
+      }
+    } else {
+      const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+      if (live.empty()) {
+        continue;
+      }
+      g.MoveNode(live[rng.Below(live.size())], {rng.Coord(), rng.Coord()});
+    }
+    CheckInvariants(g);
+    stats.cycle_hints += CheckAdvisorOracles(g);
+  }
+
+  // Force saturation after the random graph: a star exceeds uint8_t capacity.
+  const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+  const ravel::NodeId center = live.empty() ? g.AddNode("center", "nt") : live.back();
+  for (int i = 0; i < 260; ++i) {
+    const ravel::NodeId leaf = g.AddNode("leaf", "nt");
+    g.AddRelation(center, leaf, "rt");
+  }
+  (void)CheckAdvisorOracles(g);
+
+  // Snapshot reload drops soft-deleted slots and must preserve sparse-id hints.
+  const ravel::Graph sparse = ravel::Graph::FromSnapshot(g.ToSnapshot());
+  (void)CheckAdvisorOracles(sparse);
+
+  // Same relation IDs in a different snapshot insertion order are deterministic.
+  ravel::GraphSnapshot reversed_snapshot = g.ToSnapshot();
+  std::ranges::reverse(reversed_snapshot.relations);
+  const ravel::Graph reversed = ravel::Graph::FromSnapshot(reversed_snapshot);
+  EXPECT_EQ(ravel::FindCycleHints(g), ravel::FindCycleHints(reversed));
+
+  // Extra relations of a symmetric type cannot change cycle hints.
+  ravel::Graph with_symmetric = g;
+  int symmetric_added = 0;
+  for (int attempt = 0; attempt < 100 && symmetric_added < 30; ++attempt) {
+    const std::vector<ravel::NodeId> current = LiveIdsOf(with_symmetric);
+    const ravel::NodeId from = current[rng.Below(current.size())];
+    const ravel::NodeId to = current[rng.Below(current.size())];
+    if (!with_symmetric.ResolveRelationId(from, to, "rt3").has_value()) {
+      with_symmetric.AddRelation(from, to, "rt3");
+      ++symmetric_added;
+    }
+  }
+  EXPECT_EQ(ravel::FindCycleHints(g), ravel::FindCycleHints(with_symmetric));
+  return stats;
+}
+
+TEST(AdvisorProperty, RandomMutationsMatchStructuralAndDegreeOracles) {
+  AdvisorStats total;
+  for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+    total = total + RunAdvisorFuzz(seed * 7919U);
+  }
+  EXPECT_GT(total.cycle_hints, 0U);
+  EXPECT_GT(total.restores_ok, 0U);
+  EXPECT_GT(total.restores_rejected, 0U);
+}
+
+TEST(AdvisorProperty, RandomDagsStayAcyclicWithSymmetricNoise) {
+  for (std::uint32_t seed = 1; seed <= 30; ++seed) {
+    Rng rng(seed * 104729U);
+    ravel::Graph g;
+    AddTypes(g);
+    const std::size_t count = 4 + rng.Below(20);
+    for (std::size_t i = 0; i < count; ++i) {
+      g.AddNode("n", "nt");
+    }
+    const std::vector<ravel::NodeId> ids = LiveIdsOf(g);
+    for (int attempt = 0; attempt < 300; ++attempt) {
+      std::size_t from = rng.Below(ids.size());
+      std::size_t to = rng.Below(ids.size());
+      const std::size_t type_index = rng.Below(3);
+      const std::string type(type_index == 0 ? "rt" : type_index == 1 ? "rt2" : "rt3");
+      if (type_index != 2) {
+        if (from == to) {
+          continue;
+        }
+        if (from > to) {
+          std::swap(from, to);
+        }
+      }
+      if (!g.ResolveRelationId(ids[from], ids[to], type).has_value()) {
+        g.AddRelation(ids[from], ids[to], type);
+      }
+    }
+    EXPECT_TRUE(ravel::FindCycleHints(g).empty()) << "seed " << seed;
+    (void)CheckAdvisorOracles(g);
+  }
 }
 
 }  // namespace

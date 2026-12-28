@@ -521,7 +521,7 @@ TEST(GraphForEachLive, TryIterate) {
 
   const NodeId search_for_id = 3;
   Node search_for{};
-  src.ForEachLiveNode([&search_for_id, &search_for](const Node& node) {
+  src.ForEachLiveNode([&search_for](const Node& node) {
     if (search_for_id == node.id) {
       search_for = node;
       return false;
@@ -535,7 +535,7 @@ TEST(GraphForEachLive, TryIterate) {
 
   const RelationId search_for_id_r = 3;
   Relation search_for_r{};
-  src.ForEachLiveRelation([&search_for_id_r, &search_for_r](const Relation& relation) {
+  src.ForEachLiveRelation([&search_for_r](const Relation& relation) {
     if (search_for_id_r == relation.id) {
       search_for_r = relation;
       return false;
