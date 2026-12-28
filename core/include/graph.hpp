@@ -75,11 +75,11 @@ class Graph {
   [[nodiscard]] RelationTypes ontology_relation() const {
     return ontology_.ontology_relation();
   }
-  /// @throws DomainError if the name exists or a color is invalid.
+  /// @throws DomainError if the name exists, a color is invalid, or shape is out of range.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
     ontology_.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
   }
-  /// @throws DomainError if the name exists or the color is invalid.
+  /// @throws DomainError if the name exists, color is invalid, or arrow is out of range.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive) {
     ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);

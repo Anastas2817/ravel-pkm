@@ -34,17 +34,19 @@ class Ontology {
  public:
   bool operator==(const Ontology&) const noexcept = default;
 
-  [[nodiscard]] NodeTypes ontology_node() const noexcept {
+  [[nodiscard]] NodeTypes ontology_node() const {
     return ontology_node_;
   }
-  [[nodiscard]] RelationTypes ontology_relation() const noexcept {
+  [[nodiscard]] RelationTypes ontology_relation() const {
     return ontology_relation_;
   }
 
   [[nodiscard]] static Ontology FromSnapshot(const NodeTypeSnapshots& ontology_node,
                                              const RelationTypeSnapshots& ontology_relation);
 
+  /// @throws DomainError if the name exists, a color is invalid, or shape is not a Shape value.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color);
+  /// @throws DomainError if the name exists, color is invalid, or arrow is not an Arrow value.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive);
   [[nodiscard]] NodeType ResolveNode(const std::string& name) const {

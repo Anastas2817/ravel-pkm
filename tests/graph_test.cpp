@@ -1086,6 +1086,16 @@ TEST(GraphValidation, HexColorCaseCanonicalizedBeforeVisualComparison) {
   EXPECT_EQ(loaded.ToSnapshot().ontology_relation.at("r").color, "#0A1B2C");
 }
 
+TEST(GraphValidation, InvalidEnumValuesRejectedAtAddType) {
+  Graph g;
+  const Graph before = g;
+  EXPECT_THROW(g.AddNodeType("bad", "#112233", static_cast<ravel::Shape>(255), "#445566"),
+               ravel::DomainError);
+  EXPECT_THROW(g.AddRelationType("bad", "#112233", static_cast<ravel::Arrow>(255), false, true),
+               ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+}
+
 TEST(GraphValidation, ResolveNodeReturnsConfiguredType) {
   Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rounded_rect, "#445566");
