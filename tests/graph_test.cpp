@@ -1346,6 +1346,35 @@ TEST(GraphAdd, FailedAddLeavesSlotsAndStateUnchanged) {
   EXPECT_EQ(g.AddRelation(b, a, "is_a"), r + 1);
 }
 
+TEST(GraphSessionEqual, TreatsEmptyAndAbsentAccessEntriesAsEquivalent) {
+  Graph a;
+  a.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  a.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  const NodeId n0 = a.AddNode("A", "nt");
+  const NodeId n1 = a.AddNode("B", "nt");
+  const RelationId r0 = a.AddRelation(n0, n1, "rt");
+  a.DeleteRelations({r0});  // access_[n0] остаётся записью с пустым вектором
+
+  Graph b;
+  b.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  b.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  b.AddNode("A", "nt");
+  b.AddNode("B", "nt");
+  b.AddRelation(n0, n1, "rt");
+  b.DeleteNodes({n0});   // стирает ключ n0 из access_ и каскадно уводит r0 в Restorable
+  b.RestoreNodes({n0});  // воскрешает только узел, запись в access_ не пересоздаётся
+
+  const GraphSnapshot sa = a.ToSnapshot();
+  const GraphSnapshot sb = b.ToSnapshot();
+  EXPECT_TRUE(sa.nodes == sb.nodes && sa.relations == sb.relations &&
+              sa.ontology_node == sb.ontology_node && sa.ontology_relation == sb.ontology_relation);
+  EXPECT_TRUE(a.SessionEqual(b));
+  EXPECT_TRUE(b.SessionEqual(a));
+
+  b.MoveNode(n0, {5.0, 5.0});
+  EXPECT_FALSE(a.SessionEqual(b));
+}
+
 TEST(GraphSessionEqual, DetectsPubliclyReachableStateDifferences) {
   Graph base;
   base.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");

@@ -197,7 +197,7 @@ class Graph {
   static Graph FromSnapshot(const GraphSnapshot& src);
   GraphSnapshot ToSnapshot() const;
 
-  /// Compares complete session state, ignoring incidence-list order.
+  /// Compares complete session state, ignoring incidence-list order and empty access_ entries.
   [[nodiscard]] bool SessionEqual(const Graph& other) const;
 
  private:

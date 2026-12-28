@@ -443,14 +443,32 @@ GraphSnapshot Graph::ToSnapshot() const {
 bool Graph::SessionEqual(const Graph& other) const {
   if (nodes_.size() != other.nodes_.size() || relations_.size() != other.relations_.size() ||
       nodes_ != other.nodes_ || relations_ != other.relations_ || positions_ != other.positions_ ||
-      ontology_ != other.ontology_ || access_.size() != other.access_.size() ||
-      node_states_ != other.node_states_ || relation_states_ != other.relation_states_) {
+      ontology_ != other.ontology_ || node_states_ != other.node_states_ ||
+      relation_states_ != other.relation_states_) {
+    return false;
+  }
+
+  // Invariant 2 allows both missing keys and empty lists for isolated nodes: compare non-empty
+  // only.
+  const auto non_empty_count = [](const std::map<NodeId, std::vector<RelationId>>& m) {
+    std::size_t count = 0;
+    for (const auto& entry : m) {
+      if (!entry.second.empty()) {
+        ++count;
+      }
+    }
+    return count;
+  };
+  if (non_empty_count(access_) != non_empty_count(other.access_)) {
     return false;
   }
 
   for (const auto& [id, incident] : access_) {
+    if (incident.empty()) {
+      continue;
+    }
     const auto it = other.access_.find(id);
-    if (it == other.access_.end()) {
+    if (it == other.access_.end() || it->second.empty()) {
       return false;
     }
     std::vector<RelationId> lhs(incident.begin(), incident.end());
