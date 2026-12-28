@@ -11,6 +11,7 @@ namespace ravel {
 using NodeId = std::uint64_t;
 using RelationId = std::uint64_t;
 
+/// 2D canvas coordinates of a node.
 struct Position {
   double x = 0.0;
   double y = 0.0;
@@ -18,6 +19,7 @@ struct Position {
   bool operator==(const Position&) const = default;
 };
 
+/// Storage-neutral live node with explicit slot id; gaps and soft-deleted nodes are omitted.
 struct NodeSnapshot {
   bool operator==(const NodeSnapshot&) const = default;
 
@@ -29,6 +31,7 @@ struct NodeSnapshot {
   Position position{0.0, 0.0};
 };
 
+/// Storage-neutral live relation with explicit slot id and live endpoints.
 struct RelationSnapshot {
   bool operator==(const RelationSnapshot&) const = default;
 
@@ -39,6 +42,7 @@ struct RelationSnapshot {
   std::string description{};  // NOLINT(readability-redundant-member-init): GCC warning parity.
 };
 
+/// Serialized node type: hex color and Shape name as strings.
 struct NodeTypeSnapshot {
   bool operator==(const NodeTypeSnapshot&) const = default;
 
@@ -49,6 +53,7 @@ struct NodeTypeSnapshot {
 
 using NodeTypeSnapshots = std::map<std::string, NodeTypeSnapshot>;
 
+/// Serialized relation type: hex color and Arrow name as strings, plus flags.
 struct RelationTypeSnapshot {
   bool operator==(const RelationTypeSnapshot&) const = default;
 
@@ -60,6 +65,7 @@ struct RelationTypeSnapshot {
 
 using RelationTypeSnapshots = std::map<std::string, RelationTypeSnapshot>;
 
+/// Persistent snapshot DTO shared with storage; contains ontology and Alive entities only.
 struct GraphSnapshot {
   NodeTypeSnapshots ontology_node;
   RelationTypeSnapshots ontology_relation;

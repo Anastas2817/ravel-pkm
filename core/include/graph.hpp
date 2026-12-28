@@ -20,6 +20,7 @@
 
 namespace ravel {
 
+/// Node data; invariants are enforced by Graph on every mutation.
 struct Node {
   bool operator==(const Node&) const = default;
 
@@ -30,6 +31,7 @@ struct Node {
   double size = 1;
 };
 
+/// Directed edge data from `from` to `to`; invariants are enforced by Graph.
 struct Relation {
   bool operator==(const Relation&) const = default;
 
@@ -40,10 +42,12 @@ struct Relation {
   std::string description;
 };
 
+/// Callback over live nodes; return false to stop iteration.
 template <typename Fn>
 concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
                            std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
 
+/// Callback over live relations; return false to stop iteration.
 template <typename Fn>
 concept LiveRelationCallback =
     std::invocable<Fn&, const Relation&> &&
@@ -115,6 +119,7 @@ class Graph {
     return InsertNode(NodeSlotCount(), std::move(title), std::move(type), std::move(description),
                       size, position);
   }
+  /// @return true if a node with this id is Alive.
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
   /// @return Node before the change, for undo.
   /// @throws DomainError if the node is dead, type is unknown, or size is invalid.
@@ -126,6 +131,7 @@ class Graph {
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "") {
     return InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
   }
+  /// @return true if a relation with this id is Alive.
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
   /// @throws DomainError if the relation is not alive.
   [[nodiscard]] Relation GetRelation(RelationId id) const {
@@ -151,9 +157,11 @@ class Graph {
   /// @throws DomainError if any requested entity is dead or unknown; nothing is deleted then.
   std::set<RelationId> Delete(const std::set<NodeId>& node_ids,
                               const std::set<RelationId>& rel_ids);
+  /// @see Delete(node_ids, rel_ids)
   std::set<RelationId> DeleteNodes(const std::set<NodeId>& ids) {
     return Delete(ids, {});
   }
+  /// @see Delete(node_ids, rel_ids)
   void DeleteRelations(const std::set<RelationId>& ids) {
     (void)Delete({}, ids);
   }
@@ -163,9 +171,11 @@ class Graph {
   /// @throws DomainError if any id or relation endpoint violates these rules, or restoring would
   /// create a duplicate (from, to, type); nothing is restored then.
   void Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>& rel_ids);
+  /// @see Restore(node_ids, rel_ids)
   void RestoreNodes(const std::set<NodeId>& ids) {
     Restore(ids, {});
   }
+  /// @see Restore(node_ids, rel_ids)
   void RestoreRelations(const std::set<RelationId>& ids) {
     Restore({}, ids);
   }
@@ -195,6 +205,7 @@ class Graph {
 
   /// @throws std::runtime_error if the snapshot violates graph or ontology invariants.
   static Graph FromSnapshot(const GraphSnapshot& src);
+  /// @return Persistent snapshot of ontology and Alive entities (Restorable/Dead excluded).
   GraphSnapshot ToSnapshot() const;
 
   /// Compares complete session state, ignoring incidence-list order and empty access_ entries.
@@ -217,7 +228,9 @@ class Graph {
   /// type).
   void ValidateRestoreRelations(const std::set<NodeId>& node_ids,
                                 const std::set<RelationId>& rel_ids) const;
+  /// Debug check that parallel vectors have equal sizes (asserts only).
   void AssertSynced() const;
+  /// Pre-allocates capacity before mutation to preserve the strong exception guarantee.
   void ReserveNode(NodeId needed);
   void ReserveRelation(RelationId needed);
   void ReserveAccess(NodeId from, NodeId to);

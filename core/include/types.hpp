@@ -10,8 +10,10 @@
 
 namespace ravel {
 
+/// Node shape style.
 enum class Shape : std::uint8_t { oval, rect, rounded_rect };
 
+/// @throws std::logic_error if shape is not a Shape enumerator.
 [[nodiscard]] inline std::string ToString(Shape shape) {
   switch (shape) {
     case Shape::oval:
@@ -26,6 +28,7 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
   }
 }
 
+/// @throws DomainError if the string is not a known shape name.
 [[nodiscard]] inline Shape ParseShape(const std::string& shape) {
   if (shape == "oval") {
     return Shape::oval;
@@ -39,8 +42,10 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
   throw DomainError(std::format("ParseShape unknown shape '{}'", shape));
 }
 
+/// Relation line/arrow style.
 enum class Arrow : std::uint8_t { dashed, dotted, solid };
 
+/// @throws std::logic_error if arrow is not an Arrow enumerator.
 [[nodiscard]] inline std::string ToString(Arrow arrow) {
   switch (arrow) {
     case Arrow::dashed:
@@ -55,6 +60,7 @@ enum class Arrow : std::uint8_t { dashed, dotted, solid };
   }
 }
 
+/// @throws DomainError if the string is not a known arrow name.
 [[nodiscard]] inline Arrow ParseArrow(const std::string& arrow) {
   if (arrow == "solid") {
     return Arrow::solid;

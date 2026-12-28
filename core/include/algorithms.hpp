@@ -8,7 +8,11 @@
 
 namespace ravel {
 
+/// @return Cycles (relation-id paths closing a DFS back edge) per non-symmetric relation type.
 std::vector<std::vector<RelationId>> FindCycleHints(const Graph& g);
+
+/// @return Shadow levels indexed by node id (size = NodeSlotCount()):
+/// 0 for degree < 6, otherwise min(degree, 255) - 5; self-loops add 1 to degree.
 std::vector<std::uint8_t> FindHubHints(const Graph& g);
 
 }  // namespace ravel

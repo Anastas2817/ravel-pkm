@@ -5,7 +5,7 @@
 
 namespace ravel {
 
-/// Invalid input rejected by Graph or Ontology operations.
+/// Invalid domain input rejected by core invariants (Graph, Ontology, type parsers).
 class DomainError : public std::invalid_argument {
  public:
   using std::invalid_argument::invalid_argument;
