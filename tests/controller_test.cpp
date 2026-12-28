@@ -277,9 +277,9 @@ TEST_F(ControllerIoTest, NodesMapsNodeAndResolvedTypeFields) {
   EXPECT_EQ(v.description, "Desc");
   EXPECT_DOUBLE_EQ(v.size, 2.5);
   EXPECT_EQ(v.type, "at");
-  EXPECT_EQ(v.color, "#aabbcc");
+  EXPECT_EQ(v.color, "#AABBCC");
   EXPECT_EQ(v.shape, ravel::Shape::oval);
-  EXPECT_EQ(v.frame_color, "#ddeeff");
+  EXPECT_EQ(v.frame_color, "#DDEEFF");
 }
 
 TEST_F(ControllerIoTest, AddNodeWithoutPositionGetsDefaultPlacement) {

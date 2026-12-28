@@ -16,6 +16,14 @@ namespace {
   return color.size() == 7 && color[0] == '#' &&
          std::all_of(color.begin() + 1, color.end(), IsHexDigit);
 }
+// Precondition: IsHexColor(color). Canonical case makes string == compare RGB values.
+void CanonicalizeHexColor(std::string& color) noexcept {
+  for (char& c : color) {
+    if (c >= 'a' && c <= 'f') {
+      c = static_cast<char>(c - 'a' + 'A');
+    }
+  }
+}
 
 }  // namespace
 
@@ -49,6 +57,8 @@ void Ontology::AddNodeType(std::string name, std::string color, Shape shape,
         std::format("Ontology::AddNodeType name='{}' invalid frame_color '{}' (expected #RRGGBB)",
                     name, frame_color));
   }
+  CanonicalizeHexColor(color);
+  CanonicalizeHexColor(frame_color);
   for (const auto& [existing_name, type] : ontology_node_) {
     if (type.color == color && type.shape == shape && type.frame_color == frame_color) {
       throw DomainError(std::format(
@@ -71,6 +81,7 @@ void Ontology::AddRelationType(std::string name, std::string color, Arrow arrow,
     throw DomainError(std::format(
         "Ontology::AddRelationType name='{}' invalid color '{}' (expected #RRGGBB)", name, color));
   }
+  CanonicalizeHexColor(color);
   for (const auto& [existing_name, type] : ontology_relation_) {
     if (type.color == color && type.arrow == arrow && type.symmetric == symmetric) {
       throw DomainError(std::format(

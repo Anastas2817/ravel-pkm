@@ -572,9 +572,9 @@ TEST(GraphToSnapshot, ValidGraphSnapshotWithHoles) {
   [[maybe_unused]] RelationId deleted_rel8 = src.AddRelation(node2, deleted8, "has_special_case");
   src.DeleteNodes({deleted5, deleted7, deleted8});
 
-  ravel::NodeTypeSnapshots right_ontology_node{{"model", {"#4a90d9", "rect", "#000000"}}};
+  ravel::NodeTypeSnapshots right_ontology_node{{"model", {"#4A90D9", "rect", "#000000"}}};
   ravel::RelationTypeSnapshots right_ontology_relation{
-      {"boils_down_to", {"#3ba895", "solid", false, true}},
+      {"boils_down_to", {"#3BA895", "solid", false, true}},
       {"has_special_case", {"#000000", "solid", false, true}}};
   std::vector<ravel::NodeSnapshot> right_nodes;
   right_nodes.emplace_back(node1, "Числовой ряд", "model");
@@ -1050,6 +1050,40 @@ TEST(GraphValidation, VisuallyIdenticalOntologyTypesThrow) {
   EXPECT_NO_THROW(g.AddNodeType("nt4", "#112233", ravel::Shape::oval, "#445566"));
   EXPECT_NO_THROW(g.AddRelationType("rt3", "#112233", ravel::Arrow::dashed, false, true));
   EXPECT_NO_THROW(g.AddRelationType("rt4", "#112233", ravel::Arrow::solid, true, true));
+}
+
+TEST(GraphValidation, HexColorCaseCanonicalizedBeforeVisualComparison) {
+  Graph g;
+  g.AddNodeType("nt", "#a1b2c3", ravel::Shape::rect, "#d4e5f6");
+  g.AddRelationType("rt", "#0a1b2c", ravel::Arrow::solid, false, true);
+
+  // Хранимые строки и Resolve* всегда канонизированы к верхнему регистру.
+  EXPECT_EQ(g.ResolveNode("nt").color, "#A1B2C3");
+  EXPECT_EQ(g.ResolveNode("nt").frame_color, "#D4E5F6");
+  EXPECT_EQ(g.ResolveRelation("rt").color, "#0A1B2C");
+
+  const Graph before = g;
+  EXPECT_THROW(g.AddNodeType("nt2", "#A1B2C3", ravel::Shape::rect, "#D4E5F6"), ravel::DomainError);
+  // Совпадение только по цвету рамки тоже обнаруживается независимо от регистра.
+  EXPECT_THROW(g.AddNodeType("nt3", "#a1b2C3", ravel::Shape::rect, "#d4e5F6"), ravel::DomainError);
+  EXPECT_THROW(g.AddRelationType("rt2", "#0A1B2c", ravel::Arrow::solid, false, false),
+               ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  // Визуально разные типы в нижнем/смешанном регистре принимаются и сохраняются в каноне.
+  EXPECT_NO_THROW(g.AddNodeType("nt_ok", "#a1b2c4", ravel::Shape::rect, "#d4e5f6"));
+  EXPECT_EQ(g.ResolveNode("nt_ok").color, "#A1B2C4");
+
+  // Путь через снимок (минуя делегаты Graph) тоже канонизирует и ловит дубль по регистру.
+  GraphSnapshot dup_src;
+  dup_src.ontology_node.emplace("a", ravel::NodeTypeSnapshot{"#a1b2c3", "rect", "#d4e5f6"});
+  dup_src.ontology_node.emplace("b", ravel::NodeTypeSnapshot{"#A1B2C3", "rect", "#D4E5F6"});
+  EXPECT_THROW((void)Graph::FromSnapshot(dup_src), std::runtime_error);
+
+  GraphSnapshot ok_src;
+  ok_src.ontology_relation.emplace("r", RelationTypeSnapshot{"#0a1b2c", "solid", false, true});
+  const Graph loaded = Graph::FromSnapshot(ok_src);
+  EXPECT_EQ(loaded.ToSnapshot().ontology_relation.at("r").color, "#0A1B2C");
 }
 
 TEST(GraphValidation, ResolveNodeReturnsConfiguredType) {
