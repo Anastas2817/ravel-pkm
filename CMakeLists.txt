@@ -75,6 +75,7 @@ endif()
 add_subdirectory(core)    # ядро: чистый C++23, без Qt (docs/architecture.md §1)
 add_subdirectory(storage) # IStorage / JsonStorage (nlohmann/json)
 add_subdirectory(app)     # команды (Command + undo/redo), контроллеры
+add_subdirectory(cli)     # headless ravel-demo: Open + undo/redo + JSON round-trip
 
 if(RAVEL_BUILD_UI)
     add_subdirectory(ui)  # Qt 6 Widgets; если Qt не найден — цель пропускается с предупреждением

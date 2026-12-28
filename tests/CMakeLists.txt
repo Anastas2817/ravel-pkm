@@ -55,6 +55,14 @@ gtest_discover_tests(ravel_tests
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "core")
 
+if(TARGET ravel-demo)
+    add_test(NAME cli_demo
+        COMMAND $<TARGET_FILE:ravel-demo> "${CMAKE_SOURCE_DIR}/examples/example.ravel.json")
+    set_tests_properties(cli_demo PROPERTIES
+        LABELS "cli"
+        PASS_REGULAR_EXPRESSION "VERIFY PASSED")
+endif()
+
 # Базовые UI-тесты — только когда приложение и Qt Test действительно доступны.
 if(RAVEL_BUILD_UI AND TARGET ravel)
     find_package(Qt6 COMPONENTS Widgets Test QUIET)

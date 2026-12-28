@@ -61,6 +61,14 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+Консольная smoke-проверка без Qt — `ravel-demo`: открывает снимок, выполняет добавление, перемещение, изменение и удаление узла с undo/redo после каждой команды, затем проверяет JSON round-trip. Исходный файл не изменяется, временный файл удаляется автоматически; код `0` означает успех, `1` — ошибку проверки, `2` — неверные аргументы.
+
+```bash
+./build/bin/ravel-demo examples/example.ravel.json
+# Windows / Visual Studio:
+./build/bin/Release/ravel-demo.exe examples/example.ravel.json
+```
+
 **Windows / Visual Studio 2022.** Да, проект полностью собирается в MSVC: установите Qt 6 (кит MSVC 2019/2022), затем:
 
 ```powershell
