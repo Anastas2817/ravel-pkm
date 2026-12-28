@@ -2,6 +2,7 @@
 #define RAVEL_APP_INCLUDE_CONTROLLER_HPP_
 
 #include "algorithms.hpp"
+#include "allowed_cycles.hpp"
 #include "command.hpp"
 #include "storage.hpp"
 #include "types.hpp"
@@ -81,9 +82,7 @@ class Controller {
   std::vector<std::string> RelationTypeNames() const;
 
   std::vector<std::vector<RelationId>> CycleHints();
-  void MarkCycleAllowed(const std::vector<RelationId>& hint) {
-    s_.allowed_cycles.push_back(hint);
-  }
+  void MarkCycleAllowed(const std::vector<RelationId>& hint);
   std::vector<std::uint8_t> HubHints() const;
 
   ControllerResult AddNodeType(std::string name, std::string color, Shape shape,
@@ -92,7 +91,7 @@ class Controller {
  private:
   struct SessionState {
     ravel::Graph g;
-    std::vector<std::vector<ravel::RelationId>> allowed_cycles;
+    ravel::AllowedCycles allowed_cycles;
     ravel::app::CommandChronicle chronicle;
     std::optional<std::filesystem::path> file_path = std::nullopt;
 

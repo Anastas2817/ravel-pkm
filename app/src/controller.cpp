@@ -15,18 +15,9 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
   SessionState next;
 
   try {
-    const ravel::storage::FileDoc cur = ravel::storage::JsonStorage::Load(file);
+    ravel::storage::FileDoc cur = ravel::storage::JsonStorage::Load(file);
     next.g = ravel::Graph::FromSnapshot(cur.snapshot);
-    // Keep user-allowed cycles whose edges all exist (never clear wholesale).
-    // Sort outer cycles only: inner order is traversal order matched by CycleHints().
-    next.allowed_cycles.reserve(cur.allowed_cycles.size());
-    for (const auto& cycle : cur.allowed_cycles) {
-      if (std::ranges::all_of(cycle,
-                              [&](ravel::RelationId id) { return next.g.HasRelation(id); })) {
-        next.allowed_cycles.push_back(cycle);
-      }
-    }
-    std::ranges::sort(next.allowed_cycles);
+    next.allowed_cycles = ravel::AllowedCycles::FromCycles(next.g, std::move(cur.allowed_cycles));
     next.chronicle = ravel::app::CommandChronicle{};
     next.file_path = p;
     next.saved_bookmark_ = 0;
@@ -57,7 +48,7 @@ ControllerResult Controller::SaveAs(std::filesystem::path p) {
 
   try {
     const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
-                                      .allowed_cycles = s_.allowed_cycles};
+                                      .allowed_cycles = s_.allowed_cycles.Cycles()};
     ravel::storage::JsonStorage::Save(src, file);
     if (!file) {
       throw std::runtime_error("close failed");
@@ -208,20 +199,11 @@ std::vector<std::string> Controller::RelationTypeNames() const {
 }
 
 std::vector<std::vector<RelationId>> Controller::CycleHints() {
-  const std::vector<std::vector<RelationId>> old_allowed = s_.allowed_cycles;
-  s_.allowed_cycles.clear();
-  std::vector<std::vector<RelationId>> actual = FindCycleHints(s_.g);
+  return s_.allowed_cycles.FilterHints(s_.g);
+}
 
-  for (auto it = actual.begin(); it != actual.end();) {
-    if (std::find(old_allowed.begin(), old_allowed.end(), *it) != old_allowed.end()) {
-      s_.allowed_cycles.push_back(*it);
-      it = actual.erase(it);
-    } else {
-      ++it;
-    }
-  }
-
-  return actual;
+void Controller::MarkCycleAllowed(const std::vector<RelationId>& hint) {
+  s_.allowed_cycles.Add(hint);
 }
 
 std::vector<uint8_t> Controller::HubHints() const {

@@ -128,8 +128,8 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 ravel-pkm/
 ├── core/            # чистый C++23: Graph, Ontology, DTO, алгоритмы
 │   ├── include/     # graph.hpp, ontology.hpp, types.hpp, graphsnapshot.hpp,
-│                    # domain_error.hpp, algorithms.hpp
-│   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp
+│                    # domain_error.hpp, algorithms.hpp, allowed_cycles.hpp
+│   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp, allowed_cycles.cpp
 ├── app/             # команды (command.hpp, header-only), CommandChronicle, Controller
 │   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
 │   └── src/         # controller.cpp
