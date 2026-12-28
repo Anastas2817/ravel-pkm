@@ -72,11 +72,11 @@ class Graph {
   }
 
   /// @return Small node type dictionary by value (independent copy); copying is cheap.
-  [[nodiscard]] NodeTypes ontology_node() const {
+  [[nodiscard]] NodeTypes node_types() const {
     return ontology_.ontology_node();
   }
   /// @return Small relation type dictionary by value (independent copy); copying is cheap.
-  [[nodiscard]] RelationTypes ontology_relation() const {
+  [[nodiscard]] RelationTypes relation_types() const {
     return ontology_.ontology_relation();
   }
   /// @throws DomainError if the name exists, a color is invalid, or shape is out of range.

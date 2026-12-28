@@ -45,7 +45,10 @@
 
 ## Быстрый старт
 
-Требования: CMake ≥ 3.20, компилятор с C++23, Qt 6 (модуль Widgets).
+Требования: CMake ≥ 3.20, Qt 6 (модуль Widgets) и компилятор C++23 с поддержкой `<expected>` и `<format>` (`std::format` используется в `types.hpp` и `graph.hpp`):
+- **GCC / libstdc++ ≥ 13** (на GCC 12 сборка падает с `fatal error: format: No such file or directory` — заголовок `<format>` появился только в GCC 13; CMake при конфигурации сразу остановит сборку с понятным сообщением). CI собирает GCC на `ubuntu-latest` / `ubuntu-24.04`;
+- **MSVC** (Visual Studio 2022 17.3+, проверено с Qt 6.8.3);
+- **Clang ≥ 16** с libc++ ≥ 16 либо с libstdc++ ≥ 13.
 
 ```bash
 git clone https://github.com/Anastas2817/ravel-pkm.git

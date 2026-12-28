@@ -23,9 +23,15 @@ project(ravel
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-# std::expected (<expected>) — потребитель: слой команд (app/command.hpp).
-# Поддержка тулчейнов матрицы: GCC libstdc++ 12+, MSVC STL 19.33+ (VS 2022
-# 17.3+), libc++ 16+. Перед downgrade проверить эти версии.
+# std::expected (<expected>) — потребитель: слой команд (app/command.hpp);
+# нужен libstdc++ 12+ / MSVC STL 19.33+ (VS 2022 17.3+) / libc++ 16+.
+# std::format (<format>) — потребители: core/include/types.hpp и graph.hpp
+# (сообщения DomainError и сериализация enum через ToString); нужен libstdc++ 13+
+# (в libstdc++ 12 заголовка <format> нет) либо MSVC STL / libc++ 16+.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
+    message(FATAL_ERROR "Ravel требует GCC >= 13: types.hpp и graph.hpp используют <format> (std::format), "
+        "отсутствующий в libstdc++ 12. Текущий компилятор: GCC ${CMAKE_CXX_COMPILER_VERSION}.")
+endif()
 
 # Qt собирается с динамическим рантаймом (/MD) — подгоняем под него,
 # иначе будут конфликты линковки (LNK2038: mismatch RuntimeLibrary).

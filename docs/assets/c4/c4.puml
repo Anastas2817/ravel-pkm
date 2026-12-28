@@ -18,7 +18,7 @@ class Graph {
   +DeleteNodes / DeleteRelations (делегаты Delete, set)
   +Restore(node_ids, rel_ids) / RestoreNodes / RestoreRelations
   +GetPosition
-  +ontology_node() / ontology_relation() : словари
+  +node_types() / relation_types() : словари (копия)
   +ForEachLiveNode / ForEachLiveRelation
   +SessionEqual
   --

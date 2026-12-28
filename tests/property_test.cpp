@@ -95,24 +95,17 @@ void CheckInvariants(const ravel::Graph& g) {
   });
 }
 
-// Сравнение снапшотов поля в поле (только живые сущности и онтология).
-bool SnapshotsEqual(const ravel::GraphSnapshot& a, const ravel::GraphSnapshot& b) {
-  return a.ontology_node == b.ontology_node && a.ontology_relation == b.ontology_relation &&
-         a.nodes == b.nodes && a.relations == b.relations;
-}
-
 void RoundTrip(const ravel::Graph& g) {
   // In-memory FromSnapshot(ToSnapshot()) plus full JSON Save/Load/FromSnapshot.
   const ravel::Graph rebuilt = ravel::Graph::FromSnapshot(g.ToSnapshot());
-  EXPECT_TRUE(SnapshotsEqual(rebuilt.ToSnapshot(), g.ToSnapshot()))
+  EXPECT_TRUE(rebuilt.ToSnapshot() == g.ToSnapshot())
       << "FromSnapshot(ToSnapshot()) разошёлся с оригиналом";
 
   std::stringstream stream;
   ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
   const ravel::storage::FileDoc doc = ravel::storage::JsonStorage::Load(stream);
   const ravel::Graph restored = ravel::Graph::FromSnapshot(doc.snapshot);
-  EXPECT_TRUE(SnapshotsEqual(restored.ToSnapshot(), g.ToSnapshot()))
-      << "round-trip разошёлся с оригиналом";
+  EXPECT_TRUE(restored.ToSnapshot() == g.ToSnapshot()) << "round-trip разошёлся с оригиналом";
   EXPECT_TRUE(doc.allowed_cycles.empty());
 }
 
@@ -288,7 +281,7 @@ void RunFuzz(std::uint32_t seed) {
     ASSERT_TRUE(chronicle.Undo(g).has_value()) << "undo seed " << seed;
     CheckInvariants(g);
   }
-  EXPECT_TRUE(SnapshotsEqual(g.ToSnapshot(), initial.ToSnapshot()))
+  EXPECT_TRUE(g.ToSnapshot() == initial.ToSnapshot())
       << "полный undo не вернул исходное живое состояние, seed " << seed;
 
   while (chronicle.bookmark() < executed) {

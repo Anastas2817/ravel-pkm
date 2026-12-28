@@ -194,12 +194,12 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
 
   std::map<std::string, NodeType> right_node_types;
   right_node_types.emplace("model", NodeType("#000000", ravel::Shape::rect, "#000000"));
-  EXPECT_EQ(g.ontology_node(), right_node_types);
+  EXPECT_EQ(g.node_types(), right_node_types);
 
   std::map<std::string, RelationType> right_relation_types;
   right_relation_types.emplace("has_special_case",
                                RelationType("#000000", ravel::Arrow::solid, false, true));
-  EXPECT_EQ(g.ontology_relation(), right_relation_types);
+  EXPECT_EQ(g.relation_types(), right_relation_types);
 
   for (NodeId id = 0; id < g.NodeSlotCount(); ++id) {
     if (id == kAliveNode1 || id == kAliveNode2 || id == kAliveNode3) {
@@ -240,9 +240,9 @@ TEST(GraphFromSnapshot, EmptySnapshot) {
   EXPECT_EQ(g.NodeSlotCount(), 0);
   EXPECT_EQ(g.RelationSlotCount(), 0);
   const std::map<std::string, NodeType> empty_node_type;
-  EXPECT_EQ(g.ontology_node(), empty_node_type);
+  EXPECT_EQ(g.node_types(), empty_node_type);
   const std::map<std::string, RelationType> empty_relation_type;
-  EXPECT_EQ(g.ontology_relation(), empty_relation_type);
+  EXPECT_EQ(g.relation_types(), empty_relation_type);
   EXPECT_FALSE(g.HasNode(0));
   EXPECT_FALSE(g.HasNode(1));
   EXPECT_FALSE(g.HasRelation(0));

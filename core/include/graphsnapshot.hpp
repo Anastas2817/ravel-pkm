@@ -67,6 +67,8 @@ using RelationTypeSnapshots = std::map<std::string, RelationTypeSnapshot>;
 
 /// Persistent snapshot DTO shared with storage; contains ontology and Alive entities only.
 struct GraphSnapshot {
+  bool operator==(const GraphSnapshot&) const = default;
+
   NodeTypeSnapshots ontology_node;
   RelationTypeSnapshots ontology_relation;
 

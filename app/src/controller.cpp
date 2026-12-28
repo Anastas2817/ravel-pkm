@@ -173,7 +173,7 @@ std::optional<NodeView> Controller::FindNode(ravel::NodeId id) const {
 
 std::vector<std::string> Controller::NodeTypeNames() const {
   std::vector<std::string> result;
-  for (const std::string& key : s_.g.ontology_node() | std::views::keys) {
+  for (const std::string& key : s_.g.node_types() | std::views::keys) {
     result.emplace_back(key);
   }
   return result;
@@ -201,7 +201,7 @@ std::optional<RelationView> Controller::FindRelation(ravel::RelationId id) const
 
 std::vector<std::string> Controller::RelationTypeNames() const {
   std::vector<std::string> result;
-  for (const std::string& key : s_.g.ontology_relation() | std::views::keys) {
+  for (const std::string& key : s_.g.relation_types() | std::views::keys) {
     result.emplace_back(key);
   }
   return result;
