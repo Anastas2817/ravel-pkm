@@ -222,7 +222,7 @@ class Graph {
   /// type, dead endpoint, or duplicate (from, to, type). Gaps become Dead placeholders.
   RelationId InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
                             std::string description);
-  /// Applies relation deletion after validation by Delete.
+  /// Non-throwing relation deletion after validation by Delete (asserts Alive ids).
   void EraseRelations(const std::set<RelationId>& unique_ids);
   /// Checks that all rel_ids are Restorable, endpoints live/listed, and no duplicate (from, to,
   /// type).

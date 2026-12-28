@@ -291,16 +291,31 @@ std::set<RelationId> Graph::Delete(const std::set<NodeId>& node_ids,
 }
 
 void Graph::EraseRelations(const std::set<RelationId>& unique_ids) {
-  // Deleted endpoints are already absent from access_; guards prevent recreating their entries.
+  // Deleted endpoints are already absent from access_; never recreate empty keys.
+  const auto detach_from_access = [this](NodeId endpoint, RelationId id) {
+    const auto entry = access_.find(endpoint);
+    if (entry == access_.end()) {
+      return;
+    }
+    const auto it = std::find(entry->second.begin(), entry->second.end(), id);
+    assert(it != entry->second.end());
+    if (it != entry->second.end()) {
+      entry->second.erase(it);
+    }
+  };
+
+  // Non-throwing apply phase: throwing after Delete mutated nodes breaks atomicity.
   for (const RelationId id : unique_ids) {
+    assert(id < relation_states_.size() && relation_states_[id] == LifeState::Alive);
+    if (id >= relation_states_.size() || relation_states_[id] != LifeState::Alive) {
+      continue;
+    }
     relation_states_[id] = LifeState::Restorable;
     const NodeId from = relations_[id].from;
     const NodeId to = relations_[id].to;
-    if (HasNode(from)) {
-      access_[from].erase(std::find(access_[from].begin(), access_[from].end(), id));
-    }
-    if (to != from && HasNode(to)) {
-      access_[to].erase(std::find(access_[to].begin(), access_[to].end(), id));
+    detach_from_access(from, id);
+    if (to != from) {
+      detach_from_access(to, id);
     }
   }
 }
@@ -340,21 +355,26 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
   }
   ValidateRestoreRelations(node_ids, rel_ids);
 
-  // prepare access_ before touching any state so a failed allocation leaves the graph unchanged
-  std::set<NodeId> missing_access;
+  // Count incident restored relations per endpoint (self-loops count once).
+  std::map<NodeId, std::size_t> extra;
   for (const RelationId id : rel_ids) {
-    const NodeId from = relations_[id].from;
-    const NodeId to = relations_[id].to;
-    if (!access_.contains(from)) {
-      missing_access.insert(from);
-    }
-    if (!access_.contains(to)) {
-      missing_access.insert(to);
+    ++extra[relations_[id].from];
+    if (relations_[id].to != relations_[id].from) {
+      ++extra[relations_[id].to];
     }
   }
+
+  // Reserve full access_ capacity before touching any state so push_back in apply
+  // cannot allocate. Capacity changes on existing vectors are unobservable; keys
+  // inserted during this pass are erased on failure.
+  std::set<NodeId> missing_access;
   try {
-    for (const RelationId id : rel_ids) {
-      ReserveAccess(relations_[id].from, relations_[id].to);
+    for (const auto& [endpoint, count] : extra) {
+      if (!access_.contains(endpoint)) {
+        missing_access.insert(endpoint);
+      }
+      auto& incident = access_[endpoint];
+      incident.reserve(incident.size() + count);
     }
   } catch (...) {
     for (const NodeId id : missing_access) {
