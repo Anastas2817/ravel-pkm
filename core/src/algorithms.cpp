@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <ranges>
 #include <string>
 #include <utility>
@@ -21,61 +22,48 @@ struct Frame {
   Phase phase;
 };
 
-// Adjacency of the subgraph induced by one relation type: column `from`
-// lists the `to` endpoints of its live relations of that type.
-std::vector<std::vector<NodeId>> BuildAdjacency(const Graph& g, const std::string& key) {
-  NodeId max_id = 0;
-  bool found = false;
-  g.ForEachLiveRelation([&key, &max_id, &found](const Relation& rel) {
-    if (rel.type == key) {
-      found = true;
-      max_id = std::max({max_id, rel.from, rel.to});
-    }
-    return true;
-  });
-  if (!found) {
-    return {};
-  }
+struct Arc {
+  NodeId to;
+  RelationId id;
+};
 
-  std::vector<std::vector<NodeId>> adj(max_id + 1);
-  g.ForEachLiveRelation([&key, &adj](const Relation& rel) {
-    if (rel.type == key) {
-      adj[rel.from].push_back(rel.to);
+using Adjacency = std::vector<std::vector<Arc>>;
+
+// Groups live relations into per-type adjacency in a single pass; row `from`
+// lists (to, relation id) arcs of that type.
+std::map<std::string, Adjacency> BuildAdjacencyByType(const Graph& g) {
+  std::map<std::string, Adjacency> by_type;
+  g.ForEachLiveRelation([&by_type](const Relation& rel) {
+    Adjacency& adj = by_type[rel.type];
+    const NodeId needed = std::max(rel.from, rel.to) + 1;
+    if (adj.size() < needed) {
+      adj.resize(needed);
     }
+    adj[rel.from].push_back({rel.to, rel.id});
     return true;
   });
-  return adj;
+  return by_type;
 }
 
-// Back edge (v -> u) with u on the current DFS stack: walk tree edges from
-// v back to u, reverse into traversal order, and append the closing edge.
-void HandleBackEdge(const Graph& g, const std::string& key, NodeId v, NodeId u,
-                    const std::vector<NodeId>& parent,
+// Back edge (v -> u) with u on the current DFS stack: collect the known ids
+// of tree edges from u to v, reverse into traversal order, append back edge.
+void HandleBackEdge(NodeId v, NodeId u, const std::vector<NodeId>& parent,
+                    const std::vector<RelationId>& parent_edge, RelationId back_id,
                     std::vector<std::vector<RelationId>>& result) {
   std::vector<RelationId> hint;
   for (NodeId cur = v; cur != u; cur = parent[cur]) {
-    const auto id = g.ResolveRelationId(parent[cur], cur, key);
-    if (!id) {
-      return;
-    }
-    hint.push_back(*id);
+    hint.push_back(parent_edge[cur]);
   }
   std::reverse(hint.begin(), hint.end());
-
-  const auto back_id = g.ResolveRelationId(v, u, key);
-  if (!back_id) {
-    return;
-  }
-  hint.push_back(*back_id);
+  hint.push_back(back_id);
   result.push_back(std::move(hint));
 }
 
 // Iterative DFS over one type-subgraph; back edges become cycle hints.
-void ExploreFrom(const Graph& g, const std::string& key,
-                 const std::vector<std::vector<NodeId>>& adj, NodeId s, std::vector<VColor>& color,
-                 std::vector<NodeId>& parent, std::vector<std::vector<RelationId>>& result) {
+void ExploreFrom(const Adjacency& adj, NodeId s, std::vector<VColor>& color,
+                 std::vector<NodeId>& parent, std::vector<RelationId>& parent_edge,
+                 std::vector<std::vector<RelationId>>& result) {
   std::vector<Frame> stack;
-  stack.reserve(adj.size());
   stack.push_back({s, 0, Phase::Enter});
 
   while (!stack.empty()) {
@@ -91,11 +79,12 @@ void ExploreFrom(const Graph& g, const std::string& key,
           f.phase = Phase::Exit;
           break;
         }
-        if (const NodeId u = adj[f.v][f.next++]; color[u] == VColor::Entered) {
-          HandleBackEdge(g, key, f.v, u, parent, result);
-        } else if (color[u] == VColor::Unvisited) {
-          parent[u] = f.v;
-          stack.push_back({u, 0, Phase::Enter});
+        if (const Arc arc = adj[f.v][f.next++]; color[arc.to] == VColor::Entered) {
+          HandleBackEdge(f.v, arc.to, parent, parent_edge, arc.id, result);
+        } else if (color[arc.to] == VColor::Unvisited) {
+          parent[arc.to] = f.v;
+          parent_edge[arc.to] = arc.id;
+          stack.push_back({arc.to, 0, Phase::Enter});
         }
         break;
 
@@ -110,18 +99,24 @@ void ExploreFrom(const Graph& g, const std::string& key,
 }  // namespace
 
 std::vector<std::vector<RelationId>> FindCycleHints(const Graph& g) {
+  const std::map<std::string, Adjacency> by_type = BuildAdjacencyByType(g);
   std::vector<std::vector<RelationId>> result;
   for (const std::string& key : g.relation_types() | std::views::keys) {
     if (g.ResolveRelation(key).symmetric) {
       continue;  // a cycle among symmetric relations is not an anomaly
     }
-    const std::vector<std::vector<NodeId>> adj = BuildAdjacency(g, key);
+    const auto it = by_type.find(key);
+    if (it == by_type.end()) {
+      continue;
+    }
+    const Adjacency& adj = it->second;
     const NodeId n = static_cast<NodeId>(adj.size());
     std::vector<VColor> color(n, VColor::Unvisited);
     std::vector<NodeId> parent(n, kNoParent);
+    std::vector<RelationId> parent_edge(n, 0);
     for (NodeId s = 0; s < n; ++s) {
-      if (color[s] == VColor::Unvisited) {
-        ExploreFrom(g, key, adj, s, color, parent, result);
+      if (color[s] == VColor::Unvisited && !adj[s].empty()) {
+        ExploreFrom(adj, s, color, parent, parent_edge, result);
       }
     }
   }

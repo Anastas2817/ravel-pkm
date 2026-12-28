@@ -8,7 +8,8 @@
 
 namespace ravel {
 
-/// @return Cycles (relation-id paths closing a DFS back edge) per non-symmetric relation type.
+/// @return Cycles (relation-id paths closing a DFS back edge) found only within each non-symmetric
+/// relation type. Heuristic soft hints, not an acyclicity check: some cycles may not be reported.
 std::vector<std::vector<RelationId>> FindCycleHints(const Graph& g);
 
 /// @return Shadow levels indexed by node id (size = NodeSlotCount()):
