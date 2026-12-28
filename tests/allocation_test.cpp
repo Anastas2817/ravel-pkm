@@ -4,6 +4,9 @@
 #include <cstdlib>
 #include <new>
 #include <set>
+#ifdef _MSC_VER
+#include <malloc.h>
+#endif
 
 #include <gtest/gtest.h>
 
@@ -58,9 +61,28 @@ ravel::Graph MakeScenario(std::set<ravel::RelationId>& restored_rels) {
   return g;
 }
 
-}  // namespace
+void* AlignedAllocate(std::size_t size, std::size_t alignment) noexcept {
+  if (alignment < sizeof(void*)) {
+    alignment = sizeof(void*);
+  }
+  const std::size_t base = size == 0 ? 1 : size;
+  const std::size_t rounded = ((base + alignment - 1) / alignment) * alignment;
+#ifdef _MSC_VER
+  return _aligned_malloc(rounded, alignment);
+#else
+  return std::aligned_alloc(alignment, rounded);
+#endif
+}
 
-void* operator new(std::size_t size) {
+void FreeAligned(void* ptr) noexcept {
+#ifdef _MSC_VER
+  _aligned_free(ptr);
+#else
+  std::free(ptr);
+#endif
+}
+
+void* ThrowingAllocate(std::size_t size, std::size_t alignment) {
   if (!IsContainerProxyAlloc(size) && g_fail_after >= 0) {
     if (g_fail_after == 0) {
       // Disarm before throwing so unwinding/throw internals never fail again.
@@ -69,15 +91,51 @@ void* operator new(std::size_t size) {
     }
     --g_fail_after;
   }
-  void* ptr = std::malloc(size == 0 ? 1 : size);
+  void* ptr = alignment == 0 ? std::malloc(size == 0 ? 1 : size) : AlignedAllocate(size, alignment);
   if (ptr == nullptr) {
     throw std::bad_alloc();
   }
   return ptr;
 }
 
+}  // namespace
+
+// These overloads replace global new/delete process-wide in ravel_tests. Every
+// allocation form must use malloc/aligned_alloc and every delete form free:
+// mixing unoverridden (A)San operator new(nothrow) with our sized delete(free)
+// triggers ASan alloc-dealloc-mismatch inside libstdc++ temporary buffers.
+// Only throwing forms advance the fault-injection counter.
+
+void* operator new(std::size_t size) {
+  return ThrowingAllocate(size, 0);
+}
+
 void* operator new[](std::size_t size) {
-  return ::operator new(size);
+  return ThrowingAllocate(size, 0);
+}
+
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+  return std::malloc(size == 0 ? 1 : size);
+}
+
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+  return std::malloc(size == 0 ? 1 : size);
+}
+
+void* operator new(std::size_t size, std::align_val_t alignment) {
+  return ThrowingAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void* operator new[](std::size_t size, std::align_val_t alignment) {
+  return ThrowingAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void* operator new(std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
+  return AlignedAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void* operator new[](std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
+  return AlignedAllocate(size, static_cast<std::size_t>(alignment));
 }
 
 void operator delete(void* ptr) noexcept {
@@ -94,6 +152,38 @@ void operator delete(void* ptr, std::size_t) noexcept {
 
 void operator delete[](void* ptr, std::size_t) noexcept {
   std::free(ptr);
+}
+
+void operator delete(void* ptr, const std::nothrow_t&) noexcept {
+  std::free(ptr);
+}
+
+void operator delete[](void* ptr, const std::nothrow_t&) noexcept {
+  std::free(ptr);
+}
+
+void operator delete(void* ptr, std::align_val_t) noexcept {
+  FreeAligned(ptr);
+}
+
+void operator delete[](void* ptr, std::align_val_t) noexcept {
+  FreeAligned(ptr);
+}
+
+void operator delete(void* ptr, std::size_t, std::align_val_t) noexcept {
+  FreeAligned(ptr);
+}
+
+void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept {
+  FreeAligned(ptr);
+}
+
+void operator delete(void* ptr, std::align_val_t, const std::nothrow_t&) noexcept {
+  FreeAligned(ptr);
+}
+
+void operator delete[](void* ptr, std::align_val_t, const std::nothrow_t&) noexcept {
+  FreeAligned(ptr);
 }
 
 TEST(GraphRestoreAllocation, BadAllocLeavesGraphUnchangedAtEveryAllocationIndex) {
