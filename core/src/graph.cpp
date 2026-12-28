@@ -5,14 +5,78 @@
 #include <cmath>
 #include <format>
 #include <tuple>
+#include <vector>
 
 namespace ravel {
 
-void Graph::AssertSynced() const {
+#ifndef NDEBUG
+void Graph::CheckNodeSlots() const noexcept {
   assert(node_states_.size() == positions_.size());
   assert(node_states_.size() == nodes_.size());
   assert(relation_states_.size() == relations_.size());
+  for (std::size_t i = 0; i < nodes_.size(); ++i) {
+    assert(std::isfinite(positions_[i].x) && std::isfinite(positions_[i].y));
+    if (node_states_[i] == LifeState::Alive) {
+      assert(nodes_[i].id == i);
+      assert(ontology_.HasNodeType(nodes_[i].type));
+      assert(nodes_[i].size > 0 && std::isfinite(nodes_[i].size));
+    } else {
+      assert(access_.find(i) == access_.end());
+    }
+  }
 }
+
+void Graph::CheckAccessEntries() const noexcept {
+  // Only Alive nodes may have access_ keys; listed ids must be Alive and incident.
+  for (const auto& [endpoint, list] : access_) {
+    assert(HasNode(endpoint));
+    for (const RelationId id : list) {
+      assert(id < relations_.size());
+      assert(relation_states_[id] == LifeState::Alive);
+      assert(endpoint == relations_[id].from || endpoint == relations_[id].to);
+    }
+  }
+}
+
+void Graph::CheckLiveRelationsInAccess() const noexcept {
+  const auto count_in = [](const auto& list, RelationId id) {
+    return static_cast<std::size_t>(std::count(list.begin(), list.end(), id));
+  };
+  for (std::size_t id = 0; id < relations_.size(); ++id) {
+    if (relation_states_[id] != LifeState::Alive) {
+      continue;  // Non-Alive ids are already proven absent from access_ entries.
+    }
+    const Relation& rel = relations_[id];
+    assert(rel.id == id);
+    assert(HasNode(rel.from) && HasNode(rel.to));
+    assert(ontology_.HasRelationType(rel.type));
+    // Exactly once per endpoint list; with CheckAccessEntries this forbids
+    // duplicates and placement under foreign nodes (loop appears once).
+    const auto from_it = access_.find(rel.from);
+    assert(from_it != access_.end() && count_in(from_it->second, id) == 1);
+    if (rel.to != rel.from) {
+      const auto to_it = access_.find(rel.to);
+      assert(to_it != access_.end() && count_in(to_it->second, id) == 1);
+    }
+  }
+}
+
+void Graph::CheckUniqueLiveRelationTuples() const noexcept {
+  for (std::size_t i = 0; i < relations_.size(); ++i) {
+    if (relation_states_[i] != LifeState::Alive) {
+      continue;
+    }
+    for (std::size_t j = i + 1; j < relations_.size(); ++j) {
+      if (relation_states_[j] != LifeState::Alive) {
+        continue;
+      }
+      const Relation& a = relations_[i];
+      const Relation& b = relations_[j];
+      assert(a.from != b.from || a.to != b.to || a.type != b.type);
+    }
+  }
+}
+#endif
 
 void Graph::ReserveNode(NodeId needed) {
   AssertSynced();
@@ -121,6 +185,7 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
   nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
   positions_[id] = position;
   node_states_[id] = LifeState::Alive;
+  AssertSynced();
   return id;
 }
 
@@ -145,9 +210,11 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
   Node src = nodes_[id];
   if (title == src.title && type == src.type && description == src.description &&
       size == src.size) {
+    AssertSynced();
     return src;
   }
   nodes_[id] = Node(id, title, type, description, size);
+  AssertSynced();
   return src;
 }
 
@@ -192,6 +259,7 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
   if (to != from) {
     access_[to].push_back(id);
   }
+  AssertSynced();
   return id;
 }
 
@@ -213,9 +281,11 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   // apply
   Relation src = relations_[id];
   if (type == src.type && description == src.description) {
+    AssertSynced();
     return src;
   }
   relations_[id] = Relation(id, src.from, src.to, type, description);
+  AssertSynced();
   return src;
 }
 
@@ -255,6 +325,7 @@ Position Graph::MoveNode(NodeId id, Position pos) {
   // apply
   const Position prev_pos = positions_[id];
   positions_[id] = pos;
+  AssertSynced();
   return prev_pos;
 }
 
@@ -287,6 +358,7 @@ std::set<RelationId> Graph::Delete(const std::set<NodeId>& node_ids,
     node_states_[id] = LifeState::Restorable;
   }
   EraseRelations(result);
+  AssertSynced();
   return result;
 }
 
@@ -394,6 +466,7 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
       access_[relations_[id].to].push_back(id);
     }
   }
+  AssertSynced();
 }
 
 Graph Graph::FromSnapshot(const GraphSnapshot& src) {
@@ -424,6 +497,7 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
     throw std::runtime_error(std::string("Graph::FromSnapshot: ") + e.what());
   }
 
+  g.AssertSynced();
   return g;
 }
 

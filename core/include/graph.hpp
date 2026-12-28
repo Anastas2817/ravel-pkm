@@ -228,8 +228,22 @@ class Graph {
   /// type).
   void ValidateRestoreRelations(const std::set<NodeId>& node_ids,
                                 const std::set<RelationId>& rel_ids) const;
-  /// Debug check that parallel vectors have equal sizes (asserts only).
-  void AssertSynced() const;
+  /// Debug-only allocation-free check of sizes, LifeState slots and access_
+  /// consistency (invariant 2). Inline no-op in NDEBUG builds.
+  void AssertSynced() const noexcept {
+#ifndef NDEBUG
+    CheckNodeSlots();
+    CheckAccessEntries();
+    CheckLiveRelationsInAccess();
+    CheckUniqueLiveRelationTuples();
+#endif
+  }
+#ifndef NDEBUG
+  void CheckNodeSlots() const noexcept;
+  void CheckAccessEntries() const noexcept;
+  void CheckLiveRelationsInAccess() const noexcept;
+  void CheckUniqueLiveRelationTuples() const noexcept;
+#endif
   /// Pre-allocates capacity before mutation to preserve the strong exception guarantee.
   void ReserveNode(NodeId needed);
   void ReserveRelation(RelationId needed);
