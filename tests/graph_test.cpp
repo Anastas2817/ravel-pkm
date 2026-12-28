@@ -4,6 +4,8 @@
 
 #include "graph.hpp"
 
+#include "allowed_cycles.hpp"
+
 #include <limits>
 
 #include <gtest/gtest.h>
@@ -1510,4 +1512,234 @@ TEST(GraphSessionEqual, DetectsPubliclyReachableStateDifferences) {
     EXPECT_FALSE(base.SessionEqual(empty));
     EXPECT_FALSE(empty.SessionEqual(base));
   }
+}
+
+TEST(GraphForEachLive, EarlyStopAndExhaustionSkipDeletedSlots) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  const NodeId n0 = g.AddNode("n0", "nt");
+  const NodeId n1 = g.AddNode("n1", "nt");
+  const NodeId n2 = g.AddNode("n2", "nt");
+  const RelationId r0 = g.AddRelation(n0, n2, "rt");
+  const RelationId r1 = g.AddRelation(n0, n0, "rt");
+  const RelationId r2 = g.AddRelation(n2, n0, "rt");
+  g.DeleteNodes({n1});
+  g.DeleteRelations({r0});
+
+  int calls = 0;
+  int stop_after = 1;
+  std::vector<NodeId> visited_nodes;
+  auto node_fn = [&](const Node& node) {
+    ++calls;
+    visited_nodes.push_back(node.id);
+    return calls != stop_after;
+  };
+  g.ForEachLiveNode(node_fn);
+  EXPECT_EQ(visited_nodes, std::vector<NodeId>{n0});
+
+  calls = 0;
+  stop_after = 100;
+  visited_nodes.clear();
+  g.ForEachLiveNode(node_fn);
+  EXPECT_EQ(visited_nodes, (std::vector<NodeId>{n0, n2}));
+
+  calls = 0;
+  stop_after = 1;
+  std::vector<RelationId> visited_relations;
+  auto rel_fn = [&](const Relation& rel) {
+    ++calls;
+    visited_relations.push_back(rel.id);
+    return calls != stop_after;
+  };
+  g.ForEachLiveRelation(rel_fn);
+  EXPECT_EQ(visited_relations, std::vector<RelationId>{r1});
+
+  calls = 0;
+  stop_after = 100;
+  visited_relations.clear();
+  g.ForEachLiveRelation(rel_fn);
+  EXPECT_EQ(visited_relations, (std::vector<RelationId>{r1, r2}));
+}
+
+TEST(GraphChangeFields, LongStringsAndSingleFieldChanges) {
+  Graph g;
+  const std::string nt1(40, 'a');
+  const std::string nt2(40, 'b');
+  const std::string rt1(40, 'c');
+  const std::string rt2(40, 'd');
+  const std::string title(50, 't');
+  const std::string alt_title(50, 'u');
+  const std::string desc(60, 'x');
+  const std::string alt_desc(60, 'y');
+  g.AddNodeType(nt1, "#112233", ravel::Shape::rect, "#445566");
+  g.AddNodeType(nt2, "#556677", ravel::Shape::oval, "#8899aa");
+  g.AddRelationType(rt1, "#112233", ravel::Arrow::solid, false, true);
+  g.AddRelationType(rt2, "#556677", ravel::Arrow::dashed, false, true);
+  const NodeId n0 = g.AddNode(title, nt1, desc, 2.0);
+  const NodeId n1 = g.AddNode("other", nt1, "", 1.0);
+  const RelationId r0 = g.AddRelation(n0, n1, rt1, desc);
+
+  EXPECT_EQ(g.ChangeNode(n0, title, nt1, desc, 2.0).title, title);
+  (void)g.ChangeNode(n0, alt_title, nt1, desc, 2.0);
+  EXPECT_EQ(g.GetNode(n0).title, alt_title);
+  (void)g.ChangeNode(n0, alt_title, nt2, desc, 2.0);
+  EXPECT_EQ(g.GetNode(n0).type, nt2);
+  (void)g.ChangeNode(n0, alt_title, nt2, alt_desc, 2.0);
+  EXPECT_EQ(g.GetNode(n0).description, alt_desc);
+  (void)g.ChangeNode(n0, alt_title, nt2, alt_desc, 4.0);
+  EXPECT_EQ(g.GetNode(n0).size, 4.0);
+  (void)g.ChangeNode(n0, title, nt1, desc, 2.0);
+  EXPECT_EQ(g.GetNode(n0), Node(n0, title, nt1, desc, 2.0));
+
+  EXPECT_EQ(g.ChangeRelation(r0, rt1, desc).type, rt1);
+  (void)g.ChangeRelation(r0, rt1, alt_desc);
+  EXPECT_EQ(g.GetRelation(r0).description, alt_desc);
+  (void)g.ChangeRelation(r0, rt2, alt_desc);
+  EXPECT_EQ(g.GetRelation(r0).type, rt2);
+  (void)g.ChangeRelation(r0, rt1, desc);
+  EXPECT_EQ(g.GetRelation(r0), Relation(r0, n0, n1, rt1, desc));
+}
+
+TEST(CoreDtoEquality, FieldByFieldComparisonsCoverShortCircuitBranches) {
+  const ravel::Position pos{1.0, 2.0};
+  EXPECT_TRUE(pos == pos);
+  EXPECT_FALSE((pos == ravel::Position{3.0, 2.0}));
+  EXPECT_FALSE((pos == ravel::Position{1.0, 3.0}));
+
+  ravel::NodeSnapshot ns{3, "title", "nt", "desc", 2.5, pos};
+  EXPECT_TRUE(ns == ns);
+  for (int field = 0; field < 6; ++field) {
+    auto other = ns;
+    switch (field) {
+      case 0:
+        other.id = 4;
+        break;
+      case 1:
+        other.title = "other";
+        break;
+      case 2:
+        other.type = "other";
+        break;
+      case 3:
+        other.description = "other";
+        break;
+      case 4:
+        other.size = 9.0;
+        break;
+      case 5:
+        other.position.x = 9.0;
+        break;
+    }
+    EXPECT_FALSE(ns == other) << "NodeSnapshot field " << field;
+  }
+
+  ravel::RelationSnapshot rs{5, 3, 2, "rt", "desc"};
+  EXPECT_TRUE(rs == rs);
+  for (int field = 0; field < 5; ++field) {
+    auto other = rs;
+    switch (field) {
+      case 0:
+        other.id = 6;
+        break;
+      case 1:
+        other.from = 7;
+        break;
+      case 2:
+        other.to = 8;
+        break;
+      case 3:
+        other.type = "other";
+        break;
+      case 4:
+        other.description = "other";
+        break;
+    }
+    EXPECT_FALSE(rs == other) << "RelationSnapshot field " << field;
+  }
+
+  const ravel::NodeTypeSnapshot nts{"#112233", "rect", "#445566"};
+  EXPECT_TRUE(nts == nts);
+  EXPECT_FALSE((nts == ravel::NodeTypeSnapshot{"#112234", "rect", "#445566"}));
+  EXPECT_FALSE((nts == ravel::NodeTypeSnapshot{"#112233", "oval", "#445566"}));
+  EXPECT_FALSE((nts == ravel::NodeTypeSnapshot{"#112233", "rect", "#445567"}));
+
+  const ravel::RelationTypeSnapshot rts{"#112233", "solid", false, true};
+  EXPECT_TRUE(rts == rts);
+  EXPECT_FALSE((rts == ravel::RelationTypeSnapshot{"#112234", "solid", false, true}));
+  EXPECT_FALSE((rts == ravel::RelationTypeSnapshot{"#112233", "dashed", false, true}));
+  EXPECT_FALSE((rts == ravel::RelationTypeSnapshot{"#112233", "solid", true, true}));
+  EXPECT_FALSE((rts == ravel::RelationTypeSnapshot{"#112233", "solid", false, false}));
+
+  const ravel::GraphSnapshot gs{{{"nt", nts}}, {{"rt", rts}}, {ns}, {rs}};
+  EXPECT_TRUE(gs == gs);
+  {
+    auto other = gs;
+    other.ontology_node.clear();
+    EXPECT_FALSE(gs == other);
+  }
+  {
+    auto other = gs;
+    other.ontology_relation.clear();
+    EXPECT_FALSE(gs == other);
+  }
+  {
+    auto other = gs;
+    other.nodes.clear();
+    EXPECT_FALSE(gs == other);
+  }
+  {
+    auto other = gs;
+    other.relations.clear();
+    EXPECT_FALSE(gs == other);
+  }
+
+  const Node node(3, "title", "nt", "desc", 2.5);
+  EXPECT_TRUE(node == node);
+  EXPECT_FALSE(node == Node(4, "title", "nt", "desc", 2.5));
+  EXPECT_FALSE(node == Node(3, "other", "nt", "desc", 2.5));
+  EXPECT_FALSE(node == Node(3, "title", "other", "desc", 2.5));
+  EXPECT_FALSE(node == Node(3, "title", "nt", "other", 2.5));
+  EXPECT_FALSE(node == Node(3, "title", "nt", "desc", 9.0));
+
+  const Relation rel(5, 3, 2, "rt", "desc");
+  EXPECT_TRUE(rel == rel);
+  EXPECT_FALSE(rel == Relation(6, 3, 2, "rt", "desc"));
+  EXPECT_FALSE(rel == Relation(5, 7, 2, "rt", "desc"));
+  EXPECT_FALSE(rel == Relation(5, 3, 8, "rt", "desc"));
+  EXPECT_FALSE(rel == Relation(5, 3, 2, "other", "desc"));
+  EXPECT_FALSE(rel == Relation(5, 3, 2, "rt", "other"));
+
+  const ravel::NodeType nt{"#112233", ravel::Shape::rect, "#445566"};
+  EXPECT_TRUE(nt == nt);
+  EXPECT_FALSE((nt == ravel::NodeType{"#112234", ravel::Shape::rect, "#445566"}));
+  EXPECT_FALSE((nt == ravel::NodeType{"#112233", ravel::Shape::oval, "#445566"}));
+  EXPECT_FALSE((nt == ravel::NodeType{"#112233", ravel::Shape::rect, "#445567"}));
+
+  const ravel::RelationType rt{"#112233", ravel::Arrow::solid, false, true};
+  EXPECT_TRUE(rt == rt);
+  EXPECT_FALSE((rt == ravel::RelationType{"#112234", ravel::Arrow::solid, false, true}));
+  EXPECT_FALSE((rt == ravel::RelationType{"#112233", ravel::Arrow::dashed, false, true}));
+  EXPECT_FALSE((rt == ravel::RelationType{"#112233", ravel::Arrow::solid, true, true}));
+  EXPECT_FALSE((rt == ravel::RelationType{"#112233", ravel::Arrow::solid, false, false}));
+
+  ravel::Ontology ont_a, ont_b;
+  ont_a.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  ont_a.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  ont_b = ont_a;
+  EXPECT_TRUE(ont_a == ont_b);
+  ont_b.AddNodeType("nt2", "#556677", ravel::Shape::oval, "#8899aa");
+  EXPECT_FALSE(ont_a == ont_b);
+  ravel::Ontology ont_c = ont_a;
+  ont_c.AddRelationType("rt2", "#556677", ravel::Arrow::dashed, false, false);
+  EXPECT_FALSE(ont_a == ont_c);
+
+  ravel::AllowedCycles ac_a, ac_b;
+  EXPECT_TRUE(ac_a == ac_b);
+  ac_a.Add({1, 2});
+  EXPECT_FALSE(ac_a == ac_b);
+  ac_b = ac_a;
+  EXPECT_TRUE(ac_a == ac_b);
+  ac_b.Add({2, 1});
+  EXPECT_FALSE(ac_a == ac_b);
 }
