@@ -126,8 +126,8 @@ class Graph {
   Node ChangeNode(NodeId id, const std::string& title, const std::string& type,
                   const std::string& description, double size);
   /// @return Id of the new relation.
-  /// @throws DomainError if an endpoint is dead, type is unknown, or the id limit is
-  /// reached.
+  /// @throws DomainError if an endpoint is dead, type is unknown, the id limit is reached,
+  /// or (from, to, type) duplicates a live relation (reversed endpoints count for symmetric types).
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "") {
     return InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
   }
@@ -142,9 +142,10 @@ class Graph {
   }
   /// @return Relation before the change, for undo.
   /// @throws DomainError if the relation is dead, the type is unknown, or (from, to, type)
-  /// duplicates another live relation.
+  /// duplicates another live relation (reversed endpoints count for symmetric types).
   Relation ChangeRelation(RelationId id, const std::string& type, const std::string& description);
   /// @return Id of the live relation matching from, to, and type, or std::nullopt if none.
+  /// For symmetric types a reversed live edge (to, from) also matches (stored direction kept).
   /// @throws DomainError if an endpoint is dead or the type is unknown.
   std::optional<RelationId> ResolveRelationId(NodeId from, NodeId to,
                                               const std::string& type) const;
@@ -219,15 +220,20 @@ class Graph {
                     double size, Position position);
   /// @return Inserted relation id.
   /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
-  /// type, dead endpoint, or duplicate (from, to, type). Gaps become Dead placeholders.
+  /// type, dead endpoint, or duplicate (from, to, type) (mirrors count for symmetric types).
+  /// Gaps become Dead placeholders.
   RelationId InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
                             std::string description);
   /// Non-throwing relation deletion after validation by Delete (asserts Alive ids).
   void EraseRelations(const std::set<RelationId>& unique_ids);
-  /// Checks that all rel_ids are Restorable, endpoints live/listed, and no duplicate (from, to,
-  /// type).
+  /// Checks that all rel_ids are Restorable, endpoints live/listed, and no duplicate against
+  /// live relations or within the batch (mirrors count for symmetric types).
   void ValidateRestoreRelations(const std::set<NodeId>& node_ids,
                                 const std::set<RelationId>& rel_ids) const;
+  /// @return true if an Alive relation matches (from, to, type) and id != ignore_id; for
+  /// symmetric types reversed endpoints (to, from) match too. Non-throwing lookup.
+  bool HasConflictingRelation(NodeId from, NodeId to, const std::string& type,
+                              std::optional<RelationId> ignore_id) const;
   /// Debug-only allocation-free check of sizes, LifeState slots and access_
   /// consistency (invariant 2). Inline no-op in NDEBUG builds.
   void AssertSynced() const noexcept {

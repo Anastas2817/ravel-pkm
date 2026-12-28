@@ -66,13 +66,17 @@ void Graph::CheckUniqueLiveRelationTuples() const noexcept {
     if (relation_states_[i] != LifeState::Alive) {
       continue;
     }
+    const Relation& a = relations_[i];
+    const bool symmetric =
+        ontology_.HasRelationType(a.type) && ontology_.ResolveRelation(a.type).symmetric;
     for (std::size_t j = i + 1; j < relations_.size(); ++j) {
       if (relation_states_[j] != LifeState::Alive) {
         continue;
       }
-      const Relation& a = relations_[i];
       const Relation& b = relations_[j];
-      assert(a.from != b.from || a.to != b.to || a.type != b.type);
+      const bool same_tuple = a.from == b.from && a.to == b.to;
+      const bool mirror_tuple = symmetric && a.from == b.to && a.to == b.from;
+      assert(a.type != b.type || (!same_tuple && !mirror_tuple));
     }
   }
 }
@@ -239,7 +243,7 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
     throw DomainError(
         std::format("Graph::InsertRelation id={} dead endpoint from={} to={}", id, from, to));
   }
-  if (ResolveRelationId(from, to, type).has_value()) {
+  if (HasConflictingRelation(from, to, type, std::nullopt)) {
     throw DomainError(std::format("Graph::InsertRelation id={} duplicate from={} to={} type='{}'",
                                   id, from, to, type));
   }
@@ -273,7 +277,7 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
     throw DomainError(std::format("Graph::ChangeRelation id={} non-existent type '{}'", id, type));
   }
   const Relation& cur = relations_[id];
-  if (const auto dup = ResolveRelationId(cur.from, cur.to, type); dup.has_value() && *dup != id) {
+  if (HasConflictingRelation(cur.from, cur.to, type, id)) {
     throw DomainError(std::format("Graph::ChangeRelation id={} duplicate from={} to={} type='{}'",
                                   id, cur.from, cur.to, type));
   }
@@ -289,6 +293,28 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   return src;
 }
 
+bool Graph::HasConflictingRelation(NodeId from, NodeId to, const std::string& type,
+                                   std::optional<RelationId> ignore_id) const {
+  const bool symmetric =
+      ontology_.HasRelationType(type) && ontology_.ResolveRelation(type).symmetric;
+  // access_[from] holds incident edges of both orientations; absent if from is not Alive.
+  const auto it = access_.find(from);
+  if (it == access_.end()) {
+    return false;
+  }
+  for (const RelationId id : it->second) {
+    if (ignore_id.has_value() && id == *ignore_id) {
+      continue;
+    }
+    const Relation& r = relations_[id];
+    if (r.type == type &&
+        ((r.from == from && r.to == to) || (symmetric && r.from == to && r.to == from))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
                                                    const std::string& type) const {
   // validate
@@ -299,13 +325,16 @@ std::optional<RelationId> Graph::ResolveRelationId(NodeId from, NodeId to,
     throw DomainError(std::format("Graph::ResolveRelationId non-existent type '{}'", type));
   }
 
-  // apply
-  auto it = access_.find(from);
+  // apply (for symmetric types the reversed edge is also listed in access_[from])
+  const bool symmetric = ontology_.ResolveRelation(type).symmetric;
+  const auto it = access_.find(from);
   if (it == access_.end()) {
     return std::nullopt;
   }
   for (const RelationId id : it->second) {
-    if (relations_[id].from == from && relations_[id].to == to && relations_[id].type == type) {
+    const Relation& r = relations_[id];
+    if (r.type == type &&
+        ((r.from == from && r.to == to) || (symmetric && r.from == to && r.to == from))) {
       return id;
     }
   }
@@ -408,9 +437,12 @@ void Graph::ValidateRestoreRelations(const std::set<NodeId>& node_ids,
                       relations_[id].from, relations_[id].to));
     }
     const Relation& cur = relations_[id];
-    const bool live_duplicate = HasNode(cur.from) && HasNode(cur.to) &&
-                                ResolveRelationId(cur.from, cur.to, cur.type).has_value();
-    if (live_duplicate || !batch_tuples.emplace(cur.from, cur.to, cur.type).second) {
+    const bool symmetric =
+        ontology_.HasRelationType(cur.type) && ontology_.ResolveRelation(cur.type).symmetric;
+    const NodeId lo = symmetric ? std::min(cur.from, cur.to) : cur.from;
+    const NodeId hi = symmetric ? std::max(cur.from, cur.to) : cur.to;
+    if (HasConflictingRelation(cur.from, cur.to, cur.type, std::nullopt) ||
+        !batch_tuples.emplace(lo, hi, cur.type).second) {
       throw DomainError(
           std::format("Graph::Restore Relation id={} duplicate from={} to={} type='{}'", id,
                       cur.from, cur.to, cur.type));

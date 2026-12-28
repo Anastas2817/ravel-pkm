@@ -140,7 +140,7 @@ TEST(FindCycleHints, SymmetricTypesAreExcluded) {
   const NodeId b = g.AddNode("B", "model");
   const NodeId c = g.AddNode("C", "model");
   g.AddRelation(a, b, "isomorphic_to");
-  g.AddRelation(b, a, "isomorphic_to");  // двунаправленность в данных
+  // Зеркальная дуга (b, a) запрещена вариантом Б; хранится одна дуга на ненаправленную связь.
   g.AddRelation(b, c, "isomorphic_to");
   g.AddRelation(c, a, "isomorphic_to");  // треугольник — тоже не цикл
 

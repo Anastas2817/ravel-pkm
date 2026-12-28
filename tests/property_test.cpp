@@ -87,9 +87,11 @@ void CheckInvariants(const ravel::Graph& g) {
   g.ForEachLiveRelation([&g, &live_tuples](const ravel::Relation& relation) {
     EXPECT_TRUE(g.HasNode(relation.from));
     EXPECT_TRUE(g.HasNode(relation.to));
-    EXPECT_NO_THROW((void)g.ResolveRelation(relation.type))
-        << "live relation with unknown type: " << relation.type;
-    EXPECT_TRUE(live_tuples.insert({relation.from, relation.to, relation.type}).second)
+    const bool symmetric = g.ResolveRelation(relation.type).symmetric;
+    // Для symmetric доменная связь неупорядочена: канонизируем концы (min, max).
+    const ravel::NodeId lo = symmetric ? std::min(relation.from, relation.to) : relation.from;
+    const ravel::NodeId hi = symmetric ? std::max(relation.from, relation.to) : relation.to;
+    EXPECT_TRUE(live_tuples.insert({lo, hi, relation.type}).second)
         << "duplicate live (from, to, type): " << relation.from << " -> " << relation.to << " ["
         << relation.type << "]";
     return true;

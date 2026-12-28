@@ -1314,6 +1314,91 @@ TEST(GraphRelationUniqueness, RestoreBatchAfterCascadeDeleteRoundTrips) {
   EXPECT_TRUE(g.SessionEqual(before));
 }
 
+TEST(GraphSymmetricUniqueness, AddRejectsMirrorButKeepsLoopAndPlainReverse) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("sym", "#112233", ravel::Arrow::solid, true, false);
+  g.AddRelationType("plain", "#445566", ravel::Arrow::solid, false, false);
+  const NodeId a = g.AddNode("a", "nt");
+  const NodeId b = g.AddNode("b", "nt");
+
+  const RelationId ab = g.AddRelation(a, b, "sym");
+  EXPECT_EQ(g.ResolveRelationId(b, a, "sym"), ab);  // зеркальный запрос находит ту же связь
+
+  const Graph before = g;
+  EXPECT_THROW(g.AddRelation(b, a, "sym"), ravel::DomainError);
+  EXPECT_THROW(g.AddRelation(a, b, "sym"), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  // Петля и зеркальные рёбра несимметричного типа остаются допустимыми.
+  g.AddRelation(a, a, "sym");
+  g.AddRelation(a, b, "plain");
+  g.AddRelation(b, a, "plain");
+
+  // Round-trip снимка также сохраняет запрет на зеркальные дубли через FromSnapshot.
+  EXPECT_NO_THROW((void)Graph::FromSnapshot(g.ToSnapshot()));
+}
+
+TEST(GraphSymmetricUniqueness, ChangeRejectsMirrorAndCrossTypeMirror) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("sym", "#112233", ravel::Arrow::solid, true, false);
+  g.AddRelationType("sym2", "#445566", ravel::Arrow::dashed, true, false);
+  const NodeId a = g.AddNode("a", "nt");
+  const NodeId b = g.AddNode("b", "nt");
+  const NodeId c = g.AddNode("c", "nt");
+
+  // Конвертация в symmetric при живой зеркальной дуге того же типа запрещена (для симметричных
+  // и прямой порядок запрещён — пара b->a и a->b одного типа невозможна ни через Add, ни через
+  // Change).
+  const RelationId ba = g.AddRelation(b, a, "sym");
+  const RelationId ab2 = g.AddRelation(a, b, "sym2");
+  const Graph before = g;
+  EXPECT_THROW((void)g.ChangeRelation(ab2, "sym", ""), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  // Смена description у симметричного ребра само с собой не конфликтует.
+  (void)g.ChangeRelation(ba, "sym", "renamed");
+
+  // Живую несимметричную дугу a->c можно сменить на symmetric (зеркала нет), а вот смену
+  // plain-дуги c->b на sym при живом b->c типа sym — нельзя, состояние не меняется.
+  g.AddRelationType("plain", "#778899", ravel::Arrow::solid, false, false);
+  (void)g.ChangeRelation(g.AddRelation(a, c, "plain"), "sym", "");
+  g.AddRelation(b, c, "sym");
+  const RelationId cb_plain = g.AddRelation(c, b, "plain");
+  const Graph before_mirror_change = g;
+  EXPECT_THROW((void)g.ChangeRelation(cb_plain, "sym", ""), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before_mirror_change));
+}
+
+TEST(GraphSymmetricUniqueness, RestoreRejectsMirrorAgainstLiveAndWithinBatch) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("sym", "#112233", ravel::Arrow::solid, true, false);
+  const NodeId a = g.AddNode("a", "nt");
+  const NodeId b = g.AddNode("b", "nt");
+
+  // Случай 1: восстановление дуги при живом зеркале другого id конфликтует с живым зеркалом.
+  const RelationId ab = g.AddRelation(a, b, "sym");
+  g.DeleteRelations({ab});
+  const RelationId ba = g.AddRelation(b, a, "sym");
+  const Graph before = g;
+  EXPECT_THROW(g.RestoreRelations({ab}), ravel::DomainError);
+  EXPECT_TRUE(g.SessionEqual(before));
+  g.DeleteRelations({ba});
+  EXPECT_NO_THROW(g.RestoreRelations({ab}));
+
+  // Случай 2: пакет Restore содержит взаимно зеркальные пары (b->a и a->b), ни одна не жива.
+  g.DeleteRelations({ab});
+  const RelationId ba_new = g.AddRelation(b, a, "sym");
+  g.DeleteRelations({ba_new});
+  EXPECT_THROW(g.RestoreRelations({ab, ba_new}), ravel::DomainError);
+  EXPECT_FALSE(g.HasRelation(ab));
+  EXPECT_FALSE(g.HasRelation(ba_new));
+  // Пакет из одной из них по-прежнему валиден (сильная гарантия: до этого ничего не применилось).
+  EXPECT_NO_THROW(g.RestoreRelations({ba_new}));
+}
+
 TEST(GraphAddNode, TailDeleteDoesNotReuseSlotWithinSession) {
   Graph g;
   g.AddNodeType("model", "#4a90d9", ravel::Shape::rect, "#000000");
