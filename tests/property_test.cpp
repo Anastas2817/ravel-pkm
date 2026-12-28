@@ -32,12 +32,15 @@
 #include "temp_dir.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -76,11 +79,18 @@ class Rng {
 void CheckInvariants(const ravel::Graph& g) {
   g.ForEachLiveNode([&g](const ravel::Node& node) {
     EXPECT_NO_THROW((void)g.GetPosition(node.id));
+    EXPECT_NO_THROW((void)g.ResolveNode(node.type)) << "live node with unknown type: " << node.type;
     return true;
   });
-  g.ForEachLiveRelation([&g](const ravel::Relation& relation) {
+  std::set<std::tuple<ravel::NodeId, ravel::NodeId, std::string>> live_tuples;
+  g.ForEachLiveRelation([&g, &live_tuples](const ravel::Relation& relation) {
     EXPECT_TRUE(g.HasNode(relation.from));
     EXPECT_TRUE(g.HasNode(relation.to));
+    EXPECT_NO_THROW((void)g.ResolveRelation(relation.type))
+        << "live relation with unknown type: " << relation.type;
+    EXPECT_TRUE(live_tuples.insert({relation.from, relation.to, relation.type}).second)
+        << "duplicate live (from, to, type): " << relation.from << " -> " << relation.to << " ["
+        << relation.type << "]";
     return true;
   });
 }
@@ -92,6 +102,11 @@ bool SnapshotsEqual(const ravel::GraphSnapshot& a, const ravel::GraphSnapshot& b
 }
 
 void RoundTrip(const ravel::Graph& g) {
+  // In-memory FromSnapshot(ToSnapshot()) plus full JSON Save/Load/FromSnapshot.
+  const ravel::Graph rebuilt = ravel::Graph::FromSnapshot(g.ToSnapshot());
+  EXPECT_TRUE(SnapshotsEqual(rebuilt.ToSnapshot(), g.ToSnapshot()))
+      << "FromSnapshot(ToSnapshot()) разошёлся с оригиналом";
+
   std::stringstream stream;
   ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
   const ravel::storage::FileDoc doc = ravel::storage::JsonStorage::Load(stream);
@@ -101,11 +116,29 @@ void RoundTrip(const ravel::Graph& g) {
   EXPECT_TRUE(doc.allowed_cycles.empty());
 }
 
+constexpr std::array<std::string_view, 2> kNodeTypes = {"nt", "nt2"};
+constexpr std::array<std::string_view, 3> kRelationTypes = {"rt", "rt2", "rt3"};
+
+void AddTypes(ravel::Graph& g) {
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddNodeType("nt2", "#445566", ravel::Shape::oval, "#112233");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  g.AddRelationType("rt2", "#445566", ravel::Arrow::dashed, false, false);
+  g.AddRelationType("rt3", "#778899", ravel::Arrow::dotted, true, false);
+}
+
+std::string RandomType(Rng& rng) {
+  return std::string(kRelationTypes.at(rng.Below(3)));
+}
+
+std::string RandomNodeType(Rng& rng) {
+  return std::string(kNodeTypes.at(rng.Below(2)));
+}
+
 void RunFuzz(std::uint32_t seed) {
   Rng rng(seed);
   ravel::Graph g;
-  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
-  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+  AddTypes(g);
   const ravel::Graph initial = g;  // оракул полного undo: конечная цель отката
 
   ravel::app::CommandChronicle chronicle;
@@ -136,15 +169,15 @@ void RunFuzz(std::uint32_t seed) {
   constexpr int kOps = 150;
   for (int step = 0; step < kOps; ++step) {
     const std::size_t dice = rng.Below(100);
-    if (dice < 25) {
-      ravel::app::AddNodeCmd cmd{.title = "n", .type = "nt", .description = ""};
+    if (dice < 20) {
+      ravel::app::AddNodeCmd cmd{.title = "n", .type = RandomNodeType(rng), .description = ""};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       // Execute takes the command by value: the caller's copy never receives
       // obtained_id. Ids within a session are never reused (ADR-002), so the
       // new node occupies the last allocated slot.
       created_nodes.push_back(g.NodeSlotCount() - 1);
       ++executed;
-    } else if (dice < 50) {
+    } else if (dice < 40) {
       std::vector<ravel::NodeId> live = live_nodes();
       if (live.size() < 2) {
         continue;
@@ -153,14 +186,16 @@ void RunFuzz(std::uint32_t seed) {
       // invariant was deliberately left out — so independent picks are fine.
       const ravel::NodeId from = live[rng.Below(live.size())];
       const ravel::NodeId to = live[rng.Below(live.size())];
-      if (g.ResolveRelationId(from, to, "rt").has_value()) {
+      const std::string type = RandomType(rng);
+      if (g.ResolveRelationId(from, to, type).has_value()) {
         continue;  // дубликат (from, to, type) запрещён
       }
-      ravel::app::AddRelationCmd cmd{.from = from, .to = to, .type = "rt", .description = ""};
+      ravel::app::AddRelationCmd cmd{.from = from, .to = to, .type = type, .description = ""};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       created_relations.push_back(g.RelationSlotCount() - 1);
       ++executed;
-    } else if (dice < 65) {
+      RoundTrip(g);
+    } else if (dice < 52) {
       std::vector<ravel::NodeId> live = live_nodes();
       if (live.empty()) {
         continue;
@@ -175,7 +210,8 @@ void RunFuzz(std::uint32_t seed) {
       ravel::app::DeleteCmd cmd{victims, {}, {}};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       ++executed;
-    } else if (dice < 75) {
+      RoundTrip(g);
+    } else if (dice < 62) {
       std::vector<ravel::RelationId> live = live_relations();
       if (live.empty()) {
         continue;
@@ -190,7 +226,27 @@ void RunFuzz(std::uint32_t seed) {
       ravel::app::DeleteCmd cmd{{}, victims, {}};
       ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
       ++executed;
-    } else if (dice < 90) {
+      RoundTrip(g);
+    } else if (dice < 78) {
+      const std::vector<ravel::RelationId> live = live_relations();
+      if (live.empty()) {
+        continue;
+      }
+      const ravel::RelationId id = live[rng.Below(live.size())];
+      const std::string type = RandomType(rng);
+      ravel::app::ChangeRelationCmd cmd{
+          .id = id, .type = type, .description = "changed-" + std::to_string(step)};
+      const ravel::Graph before = g;
+      try {
+        ASSERT_TRUE(chronicle.Execute(cmd, g).has_value()) << "seed " << seed << " op " << step;
+        ++executed;
+        RoundTrip(g);
+      } catch (const ravel::DomainError&) {
+        // Отклонённый дубль не должен ни менять граф, ни попадать в летопись.
+        EXPECT_TRUE(g.SessionEqual(before));
+        EXPECT_EQ(chronicle.bookmark(), executed);
+      }
+    } else if (dice < 88) {
       if (positioned.empty()) {
         continue;
       }
@@ -313,8 +369,7 @@ void RunControllerFuzz(std::uint32_t seed) {
   const std::filesystem::path source = temp_dir.path() / "controller_property.json";
   {
     ravel::Graph g;
-    g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
-    g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
+    AddTypes(g);
     std::ofstream out(source, std::ios::binary);
     ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
@@ -331,8 +386,8 @@ void RunControllerFuzz(std::uint32_t seed) {
     const std::size_t dice = rng.Below(100);
     ravel::app::CommandResult result;
     if (dice < 20) {
-      result = c.AddNode("node-" + std::to_string(step), "nt", "description", 1.0 + step,
-                         ravel::Position{rng.Coord(), rng.Coord()});
+      result = c.AddNode("node-" + std::to_string(step), RandomNodeType(rng), "description",
+                         1.0 + step, ravel::Position{rng.Coord(), rng.Coord()});
     } else if (dice < 35) {
       const auto nodes = LiveNodeIds(c);
       if (nodes.empty()) {
@@ -340,13 +395,14 @@ void RunControllerFuzz(std::uint32_t seed) {
       }
       const ravel::NodeId from = nodes[rng.Below(nodes.size())];
       const ravel::NodeId to = nodes[rng.Below(nodes.size())];
+      const std::string type = RandomType(rng);
       const auto relations = c.Relations();
       if (std::any_of(relations.begin(), relations.end(), [&](const auto& r) {
-            return r.from == from && r.to == to && r.type == "rt";
+            return r.from == from && r.to == to && r.type == type;
           })) {
         continue;  // дубликат (from, to, type) запрещён
       }
-      result = c.AddRelation(from, to, "rt", "relation-" + std::to_string(step));
+      result = c.AddRelation(from, to, type, "relation-" + std::to_string(step));
     } else if (dice < 50) {
       const auto nodes = LiveNodeIds(c);
       if (nodes.empty()) {
@@ -380,7 +436,7 @@ void RunControllerFuzz(std::uint32_t seed) {
         continue;
       }
       const auto& node = nodes[rng.Below(nodes.size())];
-      result = c.ChangeNode(node.id, "changed-" + std::to_string(step), node.type,
+      result = c.ChangeNode(node.id, "changed-" + std::to_string(step), RandomNodeType(rng),
                             "changed-description-" + std::to_string(step), 2.0 + step);
     } else {
       const auto relations = c.Relations();
@@ -388,8 +444,15 @@ void RunControllerFuzz(std::uint32_t seed) {
         continue;
       }
       const auto& relation = relations[rng.Below(relations.size())];
-      result =
-          c.ChangeRelation(relation.id, relation.type, "changed-relation-" + std::to_string(step));
+      const std::string type = RandomType(rng);
+      const bool collides = std::any_of(relations.begin(), relations.end(), [&](const auto& r) {
+        return r.id != relation.id && r.from == relation.from && r.to == relation.to &&
+               r.type == type;
+      });
+      if (collides) {
+        continue;  // ChangeRelation бросает DomainError на дубле вместо CommandError
+      }
+      result = c.ChangeRelation(relation.id, type, "changed-relation-" + std::to_string(step));
     }
     ASSERT_TRUE(result.has_value()) << "seed " << seed << " op " << step;
     ++executed;
@@ -417,6 +480,184 @@ TEST(ControllerProperty, RandomSequencesFullUndoRedo) {
   for (std::uint32_t seed = 1; seed <= 10; ++seed) {
     RunControllerFuzz(seed);
   }
+}
+
+std::vector<ravel::NodeId> LiveIdsOf(const ravel::Graph& g) {
+  std::vector<ravel::NodeId> ids;
+  g.ForEachLiveNode([&ids](const ravel::Node& node) {
+    ids.push_back(node.id);
+    return true;
+  });
+  return ids;
+}
+
+std::vector<ravel::RelationId> LiveRelIdsOf(const ravel::Graph& g) {
+  std::vector<ravel::RelationId> ids;
+  g.ForEachLiveRelation([&ids](const ravel::Relation& rel) {
+    ids.push_back(rel.id);
+    return true;
+  });
+  return ids;
+}
+
+template <typename Id>
+std::set<Id> RandomSetSubset(const std::set<Id>& values, Rng& rng) {
+  std::set<Id> subset;
+  for (Id id : values) {
+    if (rng.Below(2) == 0) {
+      subset.insert(id);
+    }
+  }
+  return subset;
+}
+
+template <typename Id>
+std::set<Id> RandomMaybeEmptySubset(std::vector<Id> live, Rng& rng) {
+  std::set<Id> subset;
+  for (Id id : live) {
+    if (rng.Below(4) == 0) {
+      subset.insert(id);
+    }
+  }
+  return subset;
+}
+
+struct DirectStats {
+  std::size_t edge_adds_ok = 0;
+  std::size_t type_changes_ok = 0;
+  std::size_t restores_ok = 0;
+  std::size_t restores_rejected = 0;
+  std::size_t changes_rejected = 0;
+};
+
+DirectStats operator+(DirectStats a, const DirectStats& b) {
+  return {a.edge_adds_ok + b.edge_adds_ok, a.type_changes_ok + b.type_changes_ok,
+          a.restores_ok + b.restores_ok, a.restores_rejected + b.restores_rejected,
+          a.changes_rejected + b.changes_rejected};
+}
+
+// Прямые вызовы Graph без CommandChronicle: ветвления Delete -> Add -> Restore
+// не по LIFO (любые подмножества Restorable), смена типов и ожидаемые отказы DomainError.
+DirectStats RunDirectGraphFuzz(std::uint32_t seed) {
+  Rng rng(seed);
+  ravel::Graph g;
+  AddTypes(g);
+  std::set<ravel::NodeId> restorable_nodes;
+  std::set<ravel::RelationId> restorable_relations;
+  DirectStats stats;
+
+  constexpr int kOps = 250;
+  for (int step = 0; step < kOps; ++step) {
+    const std::size_t dice = rng.Below(100);
+    if (dice < 18) {
+      const double size = 0.5 + static_cast<double>(rng.Below(20));
+      g.AddNode("dn" + std::to_string(step), RandomNodeType(rng), "", size,
+                {rng.Coord(), rng.Coord()});
+    } else if (dice < 38) {
+      const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+      if (live.size() < 2) {
+        continue;
+      }
+      const ravel::NodeId from = live[rng.Below(live.size())];
+      const ravel::NodeId to = live[rng.Below(live.size())];
+      const std::string type = RandomType(rng);
+      const ravel::Graph before = g;
+      try {
+        g.AddRelation(from, to, type);
+        ++stats.edge_adds_ok;
+        RoundTrip(g);
+      } catch (const ravel::DomainError&) {
+        EXPECT_TRUE(g.SessionEqual(before)) << "rejected AddRelation mutated graph, seed " << seed;
+      }
+    } else if (dice < 52) {
+      std::set<ravel::NodeId> nset = RandomMaybeEmptySubset(LiveIdsOf(g), rng);
+      const std::set<ravel::RelationId> rset = RandomMaybeEmptySubset(LiveRelIdsOf(g), rng);
+      if (nset.empty() && rset.empty()) {
+        continue;
+      }
+      const std::set<ravel::RelationId> deleted = g.Delete(nset, rset);
+      restorable_relations.insert(deleted.begin(), deleted.end());
+      for (ravel::NodeId id : nset) {
+        restorable_nodes.insert(id);
+      }
+      RoundTrip(g);
+    } else if (dice < 72) {
+      // Non-LIFO restore: произвольные подмножества любых Restorable id,
+      // а не только последнего удалённого пакета.
+      const std::set<ravel::NodeId> rn = RandomSetSubset(restorable_nodes, rng);
+      const std::set<ravel::RelationId> rr = RandomSetSubset(restorable_relations, rng);
+      if (rn.empty() && rr.empty()) {
+        continue;
+      }
+      const ravel::Graph before = g;
+      try {
+        g.Restore(rn, rr);
+        for (ravel::NodeId id : rn) {
+          restorable_nodes.erase(id);
+        }
+        for (ravel::RelationId id : rr) {
+          restorable_relations.erase(id);
+        }
+        ++stats.restores_ok;
+        RoundTrip(g);
+      } catch (const ravel::DomainError&) {
+        EXPECT_TRUE(g.SessionEqual(before)) << "rejected Restore mutated graph, seed " << seed;
+        ++stats.restores_rejected;
+      }
+    } else if (dice < 86) {
+      const std::vector<ravel::RelationId> live = LiveRelIdsOf(g);
+      if (live.empty()) {
+        continue;
+      }
+      const ravel::RelationId id = live[rng.Below(live.size())];
+      const std::string old_type = g.GetRelation(id).type;
+      const std::string type = RandomType(rng);
+      const ravel::Graph before = g;
+      try {
+        g.ChangeRelation(id, type, "dc" + std::to_string(step));
+        if (type != old_type) {
+          ++stats.type_changes_ok;
+        }
+        RoundTrip(g);
+      } catch (const ravel::DomainError&) {
+        EXPECT_TRUE(g.SessionEqual(before))
+            << "rejected ChangeRelation mutated graph, seed " << seed;
+        ++stats.changes_rejected;
+      }
+    } else if (dice < 94) {
+      const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+      if (live.empty()) {
+        continue;
+      }
+      const ravel::NodeId id = live[rng.Below(live.size())];
+      const ravel::Node& cur = g.GetNode(id);
+      g.ChangeNode(id, cur.title, RandomNodeType(rng), cur.description, cur.size);
+      RoundTrip(g);
+    } else {
+      const std::vector<ravel::NodeId> live = LiveIdsOf(g);
+      if (live.empty()) {
+        continue;
+      }
+      g.MoveNode(live[rng.Below(live.size())], {rng.Coord(), rng.Coord()});
+    }
+    CheckInvariants(g);
+  }
+  CheckInvariants(g);
+  RoundTrip(g);
+  return stats;
+}
+
+TEST(GraphProperty, DirectNonChronicleMutationsRespectInvariants) {
+  DirectStats total;
+  for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+    total = total + RunDirectGraphFuzz(seed);
+  }
+  // Генератор обязан реально проходить обе ветки — успех и отказ с инвариантом.
+  EXPECT_GT(total.edge_adds_ok, 0U);
+  EXPECT_GT(total.type_changes_ok, 0U);
+  EXPECT_GT(total.restores_ok, 0U);
+  EXPECT_GT(total.restores_rejected, 0U);
+  EXPECT_GT(total.changes_rejected, 0U);
 }
 
 }  // namespace
