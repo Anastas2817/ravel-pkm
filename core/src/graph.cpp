@@ -85,7 +85,7 @@ void Graph::CheckUniqueLiveRelationTuples() const noexcept {
 
 void Graph::ReserveNode(NodeId needed) {
   const std::size_t capacity = nodes_.capacity();
-  if (needed < capacity) {
+  if (needed <= capacity) {
     return;
   }
 
@@ -99,7 +99,7 @@ void Graph::ReserveNode(NodeId needed) {
 void Graph::ReserveRelation(RelationId needed) {
   const std::size_t capacity = relations_.capacity();
 
-  if (needed < capacity) {
+  if (needed <= capacity) {
     return;
   }
 
