@@ -19,6 +19,7 @@ class Graph {
   +Restore(node_ids, rel_ids) / RestoreNodes / RestoreRelations
   +GetPosition
   +node_types() / relation_types() : словари (копия)
+  +NodeSlotCount() / RelationSlotCount()
   +ForEachLiveNode / ForEachLiveRelation
   +SessionEqual
   --
@@ -88,6 +89,8 @@ class Ontology {
   +AddNodeType / AddRelationType
   +ResolveNode / ResolveRelation
   +HasNodeType / HasRelationType
+  +ontology_node / ontology_relation : копия
+  +{static} FromSnapshot
 }
 
 Graph *-- Node
