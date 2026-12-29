@@ -31,6 +31,35 @@ bool AllowedCycles::IsStale(const Graph& g, const Cycle& cycle) {
   return false;
 }
 
+bool AllowedCycles::IsSimple(const Graph& g, const Cycle& cycle) {
+  if (cycle.empty()) {
+    return false;
+  }
+  std::vector<NodeId> froms;
+  froms.reserve(cycle.size());
+  for (const RelationId id : cycle) {
+    if (!g.HasRelation(id)) {
+      return false;
+    }
+    froms.push_back(g.GetRelation(id).from);
+  }
+  std::ranges::sort(froms);
+  // In a closed walk, equal relation ids share 'from', so pairwise distinct 'from'
+  // vertices also guarantee pairwise distinct relation ids and visited vertices.
+  return std::ranges::adjacent_find(froms) == froms.end();
+}
+
+AllowedCycles::CycleList AllowedCycles::WithoutStale(const Graph& g, const CycleList& source) {
+  CycleList result;
+  result.reserve(source.size());
+  for (const Cycle& c : source) {
+    if (!IsStale(g, c)) {
+      result.push_back(c);
+    }
+  }
+  return result;
+}
+
 void AllowedCycles::CanonicalizeInPlace(Cycle& cycle) {
   if (cycle.size() < 2) {
     return;
@@ -40,12 +69,16 @@ void AllowedCycles::CanonicalizeInPlace(Cycle& cycle) {
   std::rotate(cycle.begin(), newest, cycle.end());
 }
 
+AllowedCycles::CycleList AllowedCycles::Cycles(const Graph& g) const {
+  return WithoutStale(g, cycles_);
+}
+
 AllowedCycles AllowedCycles::FromCycles(const Graph& g, CycleList cycles) {
   for (std::size_t i = 0; i < cycles.size(); ++i) {
-    if (IsStale(g, cycles[i])) {
+    if (IsStale(g, cycles[i]) || !IsSimple(g, cycles[i])) {
       throw std::runtime_error(std::format(
           "AllowedCycles::FromCycles: allowed_cycles[{}] is empty, has dead relation id, "
-          "or is not a closed path of one relation type",
+          "or is not a simple closed path of one relation type",
           i));
     }
     CanonicalizeInPlace(cycles[i]);
@@ -64,10 +97,10 @@ AllowedCycles AllowedCycles::FromCycles(const Graph& g, CycleList cycles) {
 }
 
 void AllowedCycles::Add(const Graph& g, const Cycle& cycle) {
-  if (IsStale(g, cycle)) {
+  if (IsStale(g, cycle) || !IsSimple(g, cycle)) {
     throw DomainError(
-        "AllowedCycles::Add cycle is empty, has dead relation id, or is not a closed path "
-        "of one relation type");
+        "AllowedCycles::Add cycle is empty, has dead relation id, or is not a simple "
+        "closed path of one relation type");
   }
   Cycle canonical = cycle;
   CanonicalizeInPlace(canonical);
@@ -86,14 +119,8 @@ void AllowedCycles::Add(const Graph& g, const Cycle& cycle) {
 
 AllowedCycles::CycleList AllowedCycles::FilterHints(const Graph& g) {
   // Build the next state separately and commit via noexcept swap: bad_alloc from
-  // IsStale (GetRelation copies Relation) or FindCycleHints leaves cycles_ unchanged.
-  CycleList kept;
-  kept.reserve(cycles_.size());
-  for (const Cycle& c : cycles_) {
-    if (!IsStale(g, c)) {
-      kept.push_back(c);
-    }
-  }
+  // WithoutStale (GetRelation copies Relation) or FindCycleHints leaves cycles_ unchanged.
+  CycleList kept = WithoutStale(g, cycles_);
 
   CycleList actual = FindCycleHints(g);
   for (auto it = actual.begin(); it != actual.end();) {

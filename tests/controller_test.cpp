@@ -427,6 +427,34 @@ TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
   EXPECT_TRUE(c.CycleHints().empty());
 }
 
+// SaveAs must not persist stale marks that its own Open (strict FromCycles) rejects,
+// even when CycleHints/FilterHints never ran between Delete and SaveAs.
+TEST_F(ControllerIoTest, DeleteThenSaveAsWithoutCycleHintsRoundTripsOnlyActiveMarks) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("A", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("B", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("C", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());  // id 0
+  ASSERT_TRUE(c.AddRelation(1, 2, "rt").has_value());  // id 1
+  ASSERT_TRUE(c.AddRelation(2, 0, "rt").has_value());  // id 2
+  ASSERT_TRUE(c.AddRelation(0, 0, "rt").has_value());  // id 3: self-loop, second mark
+
+  c.MarkCycleAllowed({2, 0, 1});
+  c.MarkCycleAllowed({3});
+  ASSERT_TRUE(c.Delete({}, {2}).has_value());  // break first cycle; no CycleHints call
+  ASSERT_TRUE(c.SaveAs(source_path_).has_value());
+
+  {
+    std::ifstream in(source_path_, std::ios::binary);
+    const auto doc = ravel::storage::JsonStorage::Load(in);
+    EXPECT_EQ(doc.allowed_cycles, (std::vector<std::vector<ravel::RelationId>>{{3}}));
+  }
+  ravel::app::Controller reopened;
+  EXPECT_TRUE(reopened.Open(source_path_).has_value());
+}
+
 ravel::Graph MakeControllerTriangleGraph() {
   ravel::Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");

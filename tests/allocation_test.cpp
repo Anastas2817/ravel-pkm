@@ -1,3 +1,4 @@
+#include "allowed_cycles.hpp"
 #include "graph.hpp"
 
 #include <cstddef>
@@ -228,4 +229,105 @@ TEST(GraphRestoreAllocation, BadAllocLeavesGraphUnchangedAtEveryAllocationIndex)
     EXPECT_EQ(g.ToSnapshot(), clean_target) << "clean Restore diverged at fail_at=" << fail_at;
   }
   EXPECT_GT(injected_failures, 5U);
+}
+
+namespace {
+
+// Relations: 0:0->1, 1:1->2, 2:2->0 (triangle), 3:0->0 (self-loop, id 3).
+ravel::Graph MakeCycleGraph() {
+  ravel::Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  for (int i = 0; i < 3; ++i) {
+    g.AddNode("n", "nt");
+  }
+  g.AddRelation(0, 1, "rt");
+  g.AddRelation(1, 2, "rt");
+  g.AddRelation(2, 0, "rt");
+  g.AddRelation(0, 0, "rt");
+  return g;
+}
+
+}  // namespace
+
+TEST(AllowedCyclesAllocation, BadAllocInAddLeavesMarksUnchanged) {
+  const ravel::Graph g = MakeCycleGraph();
+  struct Case {
+    std::vector<ravel::RelationId> existing;
+    std::vector<ravel::RelationId> incoming;
+  };
+  // Case 1: push_back tail path ({5}->{3} larger); case 2: insert at lower_bound ({2,0,1} < {3}).
+  for (const Case c : std::vector<Case>{{{2, 0, 1}, {3}}, {{3}, {0, 1, 2}}}) {
+    ravel::AllowedCycles clean;
+    clean.Add(g, c.existing);
+    ravel::AllowedCycles expected = clean;
+    expected.Add(g, c.incoming);
+
+    std::size_t injected = 0;
+    for (std::ptrdiff_t fail_at = 0; fail_at < 100; ++fail_at) {
+      ravel::AllowedCycles marks = clean;
+      const ravel::AllowedCycles before = marks;
+      bool completed = false;
+      bool caught = false;
+      {
+        const FailAllocScope scope(fail_at);
+        try {
+          marks.Add(g, c.incoming);
+          completed = true;
+        } catch (const std::bad_alloc&) {
+          caught = true;
+        }
+      }
+      if (completed) {
+        EXPECT_TRUE(marks == expected);
+        break;
+      }
+      ASSERT_TRUE(caught);
+      ++injected;
+      EXPECT_TRUE(marks == before) << "Add mutated marks at fail_at=" << fail_at;
+      marks.Add(g, c.incoming);
+      EXPECT_TRUE(marks == expected);
+    }
+    EXPECT_GT(injected, 1U);
+  }
+}
+
+TEST(AllowedCyclesAllocation, BadAllocInFilterHintsLeavesMarksUnchanged) {
+  ravel::Graph g = MakeCycleGraph();
+  ravel::AllowedCycles base;
+  base.Add(g, {0, 1, 2});
+  base.Add(g, {3});
+  g.DeleteRelations({3});  // make mark {3} stale so cleanup has work to do
+
+  ravel::AllowedCycles reference = base;
+  const auto clean_hints = reference.FilterHints(g);
+  const auto clean_cycles = reference.Cycles(g);
+
+  std::size_t injected = 0;
+  for (std::ptrdiff_t fail_at = 0; fail_at < 500; ++fail_at) {
+    ravel::AllowedCycles marks = base;
+    const ravel::AllowedCycles before = marks;
+    bool completed = false;
+    bool caught = false;
+    ravel::AllowedCycles::CycleList hints;
+    {
+      const FailAllocScope scope(fail_at);
+      try {
+        hints = marks.FilterHints(g);
+        completed = true;
+      } catch (const std::bad_alloc&) {
+        caught = true;
+      }
+    }
+    if (completed) {
+      EXPECT_EQ(hints, clean_hints);
+      EXPECT_EQ(marks.Cycles(g), clean_cycles);
+      break;
+    }
+    ASSERT_TRUE(caught);
+    ++injected;
+    // Raw cycles_ (including the still-uncleaned stale mark) must be untouched.
+    EXPECT_TRUE(marks == before) << "FilterHints mutated marks at fail_at=" << fail_at;
+  }
+  EXPECT_GT(injected, 5U);
 }

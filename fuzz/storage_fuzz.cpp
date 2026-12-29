@@ -1,19 +1,41 @@
-// Fuzz target: JsonStorage::Load + Graph::FromSnapshot + advisors.
+// Fuzz target: JsonStorage::Load + Graph::FromSnapshot + advisors + AllowedCycles.
 //
 // Валидация снапшота ручная и длинная — именно тот код, который ломают
 // malformed-входы. Property-тесты покрывают штатные пути; здесь — мутации.
 // Любое исключение — легальный исход (вход отбраковывается), крашем считается
-// только то, что ловят ASan/UBSan (выход за границу id − 1, UB-арифметика).
+// то, что ловят ASan/UBSan, либо возврат 1 из логического оракула AllowedCycles
+// (неканонический/несортированный/дублирующийся список принятых пометок).
 
 #include "algorithms.hpp"
+#include "allowed_cycles.hpp"
 #include "graph.hpp"
 #include "storage.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <istream>
+#include <optional>
 #include <sstream>
 #include <string>
+
+namespace {
+
+// Oracle: non-empty canonical cycles (max relation id first), outer list sorted,
+// no duplicates. Only called on output of AllowedCycles, never on raw fuzzer input.
+bool IsWellFormed(const ravel::AllowedCycles::CycleList& marks) {
+  if (!std::ranges::is_sorted(marks) || std::ranges::adjacent_find(marks) != marks.end()) {
+    return false;
+  }
+  for (const auto& cycle : marks) {
+    if (cycle.empty() || cycle.front() != *std::ranges::max_element(cycle)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
   const std::string input(reinterpret_cast<const char*>(data), size);
@@ -23,8 +45,31 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     const ravel::Graph graph = ravel::Graph::FromSnapshot(doc.snapshot);
     (void)ravel::FindCycleHints(graph);
     (void)ravel::FindHubHints(graph);
+
+    std::optional<ravel::AllowedCycles> marks;
+    try {
+      marks = ravel::AllowedCycles::FromCycles(graph, doc.allowed_cycles);
+    } catch (const std::runtime_error&) {
+      // Invalid allowed_cycles are rejected by FromCycles by design (incl. duplicates).
+      marks.reset();
+    }
+    if (marks.has_value()) {
+      if (!IsWellFormed(marks->Cycles(graph))) {
+        return 1;  // FromCycles accepted marks violating its canonical/unique contract
+      }
+      // FilterHints on accepted marks must not throw DomainError and must preserve
+      // canonicality, sortedness and uniqueness of surviving marks.
+      try {
+        (void)marks->FilterHints(graph);
+      } catch (const ravel::DomainError&) {
+        return 1;
+      }
+      if (!IsWellFormed(marks->Cycles(graph))) {
+        return 1;
+      }
+    }
   } catch (...) {
-    // Malformed input is rejected by design — not a crash.
+    // Malformed input or resource failure is not a memory-safety crash.
   }
   return 0;
 }

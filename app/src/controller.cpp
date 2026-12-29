@@ -51,7 +51,7 @@ ControllerResult Controller::SaveAs(std::filesystem::path p) {
 
   try {
     const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
-                                      .allowed_cycles = s_.allowed_cycles.Cycles()};
+                                      .allowed_cycles = s_.allowed_cycles.Cycles(s_.g)};
     ravel::storage::JsonStorage::Save(src, file);
     if (!file) {
       throw std::runtime_error("close failed");

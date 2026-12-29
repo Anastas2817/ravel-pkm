@@ -29,7 +29,7 @@ TEST(AllowedCyclesTest, FromCyclesValidationContract) {
   ravel::Graph g = MakeTriangleGraph();
   g.AddRelationType("rt2", "#445566", ravel::Arrow::dashed, false, false);
 
-  EXPECT_TRUE(AllowedCycles::FromCycles(g, {}).Cycles().empty());  // no marks is valid
+  EXPECT_TRUE(AllowedCycles::FromCycles(g, {}).Cycles(g).empty());  // no marks is valid
   EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{99}}), std::runtime_error);
   EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{}}), std::runtime_error);      // empty inner
   EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0}}), std::runtime_error);     // 0->1 not loop
@@ -55,7 +55,7 @@ TEST(AllowedCyclesTest, FromCyclesCanonicalizesAndSortsOuterList) {
   ravel::Graph g = MakeTriangleGraph();
   g.AddRelation(0, 0, "rt");  // id 3: self-loop on node 0, valid single-relation cycle
 
-  const auto marks = AllowedCycles::FromCycles(g, {{3}, {1, 2, 0}}).Cycles();
+  const auto marks = AllowedCycles::FromCycles(g, {{3}, {1, 2, 0}}).Cycles(g);
   EXPECT_EQ(marks, (AllowedCycles::CycleList{{2, 0, 1}, {3}}));
 }
 
@@ -67,7 +67,7 @@ TEST(AllowedCyclesTest, AddValidatesDeduplicatesAndKeepsSortedOrder) {
   // First insert into empty, then larger canonical {3} after {2,0,1}: tail append path.
   marks.Add(g, {0, 1, 2});
   marks.Add(g, {3});
-  EXPECT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}, {3}}));
+  EXPECT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}, {3}}));
 
   // Duplicate rotations of an existing cycle throw DomainError and leave state unchanged.
   const AllowedCycles before = marks;
@@ -94,7 +94,7 @@ TEST(AllowedCyclesTest, AddValidatesDeduplicatesAndKeepsSortedOrder) {
   AllowedCycles ordered;
   ordered.Add(g2, {3, 2});
   ordered.Add(g2, {0, 1});  // smaller than back: lower_bound branch
-  EXPECT_EQ(ordered.Cycles(), (AllowedCycles::CycleList{{1, 0}, {3, 2}}));
+  EXPECT_EQ(ordered.Cycles(g2), (AllowedCycles::CycleList{{1, 0}, {3, 2}}));
 }
 
 TEST(AllowedCyclesTest, FilterHintsHidesMarkedCycleAndRetainsMark) {
@@ -107,7 +107,7 @@ TEST(AllowedCyclesTest, FilterHintsHidesMarkedCycleAndRetainsMark) {
   EXPECT_TRUE(marks.FilterHints(g).empty());
   // Mark survives repeated recomputation on an unchanged graph.
   EXPECT_TRUE(marks.FilterHints(g).empty());
-  EXPECT_EQ(marks.Cycles().size(), 1U);
+  EXPECT_EQ(marks.Cycles(g).size(), 1U);
 }
 
 // Regression for the review scenario: adding a chord changes DFS entry point and emits
@@ -128,16 +128,16 @@ TEST(AllowedCyclesTest, FilterHintsSurvivesDfsShiftFromChordAndUndo) {
   const AllowedCycles::CycleList hints = marks.FilterHints(g);
   ASSERT_EQ(hints.size(), 1U);
   marks.Add(g, hints.front());
-  ASSERT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}}));
+  ASSERT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
   ASSERT_TRUE(marks.FilterHints(g).empty());
 
   g.AddRelation(0, 2, "rt");  // id 3: chord 0 -> 2, DFS now enters via node 0 -> 2
   EXPECT_TRUE(marks.FilterHints(g).empty());
-  EXPECT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}}));
+  EXPECT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
 
   g.DeleteRelations({3});
   EXPECT_TRUE(marks.FilterHints(g).empty());
-  EXPECT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}}));
+  EXPECT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
 }
 
 // Regression for the crash path: deleting the LAST edge of the canonical cycle
@@ -146,11 +146,11 @@ TEST(AllowedCyclesTest, FilterHintsDropsMarkWhenLastEdgeDiesAndFireflyReturnsAft
   ravel::Graph g = MakeTriangleGraph();
   AllowedCycles marks;
   marks.Add(g, {0, 1, 2});
-  ASSERT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}}));
+  ASSERT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
 
   g.DeleteRelations({2});
   EXPECT_NO_THROW((void)marks.FilterHints(g));
-  EXPECT_TRUE(marks.Cycles().empty());
+  EXPECT_TRUE(marks.Cycles(g).empty());
 
   // In UI RefreshCycleHints runs on every action (ResyncScene), so by undo time the mark
   // has already been cleaned on the broken graph: undo restores edges, not the mark.
@@ -169,7 +169,7 @@ TEST(AllowedCyclesTest, ImmediateUndoWithoutIntermediatePullKeepsMark) {
   g.DeleteRelations({0});
   g.RestoreRelations({0});
   EXPECT_TRUE(marks.FilterHints(g).empty());
-  EXPECT_EQ(marks.Cycles(), (AllowedCycles::CycleList{{2, 0, 1}}));
+  EXPECT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
 }
 
 TEST(AllowedCyclesTest, FilterHintsDropsMarkWhenRelationChangesType) {
@@ -180,7 +180,62 @@ TEST(AllowedCyclesTest, FilterHintsDropsMarkWhenRelationChangesType) {
 
   (void)g.ChangeRelation(0, "rt2", "");  // all edges still alive, type loop broken
   EXPECT_NO_THROW((void)marks.FilterHints(g));
-  EXPECT_TRUE(marks.Cycles().empty());
+  EXPECT_TRUE(marks.Cycles(g).empty());
+}
+
+// Lazy contract: internal cycles_ may hold stale marks, Cycles(g) filters them on output
+// without mutating the object; FilterHints is what actually erases them from cycles_.
+TEST(AllowedCyclesTest, CyclesFiltersStaleOutputWithoutCleaningInternalState) {
+  ravel::Graph g = MakeTriangleGraph();
+  AllowedCycles marks;
+  marks.Add(g, {0, 1, 2});
+
+  g.DeleteRelations({2});
+  EXPECT_TRUE(marks.Cycles(g).empty());
+  // No FilterHints ran, so restoring the edge brings the still-stored mark back.
+  g.RestoreRelations({2});
+  EXPECT_EQ(marks.Cycles(g), (AllowedCycles::CycleList{{2, 0, 1}}));
+
+  g.DeleteRelations({2});
+  (void)marks.FilterHints(g);
+  g.RestoreRelations({2});
+  EXPECT_TRUE(marks.Cycles(g).empty());
+}
+
+// Non-simple closed walks (repeated vertex / repeated relation id) must be rejected
+// both by FromCycles (runtime_error) and Add (DomainError), leaving state unchanged.
+TEST(AllowedCyclesTest, RejectsNonSimpleClosedWalks) {
+  ravel::Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  for (int i = 0; i < 4; ++i) {
+    g.AddNode("N", "nt");
+  }
+  g.AddRelation(1, 2, "rt");  // id 0: B -> C
+  g.AddRelation(2, 0, "rt");  // id 1: C -> A
+  g.AddRelation(1, 3, "rt");  // id 2: B -> D
+  g.AddRelation(3, 0, "rt");  // id 3: D -> A
+  g.AddRelation(0, 1, "rt");  // id 4: A -> B (max id)
+  g.AddRelation(0, 3, "rt");  // id 5: A -> D (second edge leaving A)
+
+  // Same closed walk A->B->C->A->B->D->A in two shifts of 3: id 4 (the max id) occurs
+  // twice, so rotation-based canonicalization alone used to give two different keys.
+  const std::vector<RelationId> w1{4, 0, 1, 4, 2, 3};
+  const std::vector<RelationId> w2{4, 2, 3, 4, 0, 1};
+  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {w1}), std::runtime_error);
+  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {w1, w2}), std::runtime_error);
+
+  // Distinct relation ids, but start vertex A repeats: A->B->C->A->D->A.
+  const std::vector<RelationId> eight{4, 0, 1, 5, 3};
+  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {eight}), std::runtime_error);
+
+  AllowedCycles marks;
+  marks.Add(g, {3, 5});  // simple 2-cycle D -> A -> D (canonical {5, 3})
+  const AllowedCycles before = marks;
+  EXPECT_THROW(marks.Add(g, w1), ravel::DomainError);
+  EXPECT_THROW(marks.Add(g, w2), ravel::DomainError);
+  EXPECT_THROW(marks.Add(g, eight), ravel::DomainError);
+  EXPECT_EQ(marks, before);
 }
 
 }  // namespace
