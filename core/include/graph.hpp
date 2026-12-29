@@ -82,11 +82,13 @@ class Graph {
   /// @throws DomainError if the name exists, a color is invalid, or shape is out of range.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color) {
     ontology_.AddNodeType(std::move(name), std::move(color), shape, std::move(frame_color));
+    CheckInvariants();
   }
   /// @throws DomainError if the name exists, color is invalid, or arrow is out of range.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive) {
     ontology_.AddRelationType(std::move(name), std::move(color), arrow, symmetric, transitive);
+    CheckInvariants();
   }
   /// @throws DomainError if the node type is unknown.
   [[nodiscard]] NodeType ResolveNode(const std::string& name) const {
@@ -116,8 +118,10 @@ class Graph {
   /// or the id limit is reached.
   NodeId AddNode(std::string title, std::string type, std::string description = "", double size = 1,
                  Position position = {0.0, 0.0}) {
-    return InsertNode(NodeSlotCount(), std::move(title), std::move(type), std::move(description),
-                      size, position);
+    const NodeId id = InsertNode(NodeSlotCount(), std::move(title), std::move(type),
+                                 std::move(description), size, position);
+    CheckInvariants();
+    return id;
   }
   /// @return true if a node with this id is Alive.
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
@@ -129,7 +133,10 @@ class Graph {
   /// @throws DomainError if an endpoint is dead, type is unknown, the id limit is reached,
   /// or (from, to, type) duplicates a live relation (reversed endpoints count for symmetric types).
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "") {
-    return InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
+    const RelationId id =
+        InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
+    CheckInvariants();
+    return id;
   }
   /// @return true if a relation with this id is Alive.
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
@@ -234,9 +241,9 @@ class Graph {
   /// symmetric types reversed endpoints (to, from) match too. Non-throwing lookup.
   bool HasConflictingRelation(NodeId from, NodeId to, const std::string& type,
                               std::optional<RelationId> ignore_id) const;
-  /// Debug-only allocation-free check of sizes, LifeState slots and access_
-  /// consistency (invariant 2). Inline no-op in NDEBUG builds.
-  void AssertSynced() const noexcept {
+  /// Debug-only check of sizes, LifeState slots, access_ and unique relation tuples (skips
+  /// on bad_alloc so post-apply checks stay noexcept). Inline no-op in NDEBUG builds.
+  void CheckInvariants() const noexcept {
 #ifndef NDEBUG
     CheckNodeSlots();
     CheckAccessEntries();

@@ -4,6 +4,9 @@
 #include <cassert>
 #include <cmath>
 #include <format>
+#include <new>
+#include <set>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -62,29 +65,27 @@ void Graph::CheckLiveRelationsInAccess() const noexcept {
 }
 
 void Graph::CheckUniqueLiveRelationTuples() const noexcept {
-  for (std::size_t i = 0; i < relations_.size(); ++i) {
-    if (relation_states_[i] != LifeState::Alive) {
-      continue;
-    }
-    const Relation& a = relations_[i];
-    const bool symmetric =
-        ontology_.HasRelationType(a.type) && ontology_.ResolveRelation(a.type).symmetric;
-    for (std::size_t j = i + 1; j < relations_.size(); ++j) {
-      if (relation_states_[j] != LifeState::Alive) {
+  try {
+    std::set<std::tuple<NodeId, NodeId, std::string_view>> seen;
+    for (std::size_t i = 0; i < relations_.size(); ++i) {
+      if (relation_states_[i] != LifeState::Alive) {
         continue;
       }
-      const Relation& b = relations_[j];
-      const bool same_tuple = a.from == b.from && a.to == b.to;
-      const bool mirror_tuple = symmetric && a.from == b.to && a.to == b.from;
-      assert(a.type != b.type || (!same_tuple && !mirror_tuple));
+      const Relation& r = relations_[i];
+      const bool symmetric =
+          ontology_.HasRelationType(r.type) && ontology_.ResolveRelation(r.type).symmetric;
+      const NodeId lo = symmetric ? std::min(r.from, r.to) : r.from;
+      const NodeId hi = symmetric ? std::max(r.from, r.to) : r.to;
+      assert(seen.emplace(lo, hi, r.type).second);
     }
+  } catch (const std::bad_alloc&) {
+    // Debug-only check runs after apply and must stay noexcept (incl. fault-injection tests).
+    return;
   }
 }
 #endif
 
 void Graph::ReserveNode(NodeId needed) {
-  AssertSynced();
-
   const std::size_t capacity = nodes_.capacity();
   if (needed < capacity) {
     return;
@@ -98,8 +99,6 @@ void Graph::ReserveNode(NodeId needed) {
 }
 
 void Graph::ReserveRelation(RelationId needed) {
-  AssertSynced();
-
   const std::size_t capacity = relations_.capacity();
 
   if (needed < capacity) {
@@ -189,7 +188,6 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
   nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
   positions_[id] = position;
   node_states_[id] = LifeState::Alive;
-  AssertSynced();
   return id;
 }
 
@@ -214,11 +212,11 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
   Node src = nodes_[id];
   if (title == src.title && type == src.type && description == src.description &&
       size == src.size) {
-    AssertSynced();
+    CheckInvariants();
     return src;
   }
   nodes_[id] = Node(id, title, type, description, size);
-  AssertSynced();
+  CheckInvariants();
   return src;
 }
 
@@ -263,7 +261,6 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
   if (to != from) {
     access_[to].push_back(id);
   }
-  AssertSynced();
   return id;
 }
 
@@ -285,11 +282,11 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
   // apply
   Relation src = relations_[id];
   if (type == src.type && description == src.description) {
-    AssertSynced();
+    CheckInvariants();
     return src;
   }
   relations_[id] = Relation(id, src.from, src.to, type, description);
-  AssertSynced();
+  CheckInvariants();
   return src;
 }
 
@@ -354,7 +351,7 @@ Position Graph::MoveNode(NodeId id, Position pos) {
   // apply
   const Position prev_pos = positions_[id];
   positions_[id] = pos;
-  AssertSynced();
+  CheckInvariants();
   return prev_pos;
 }
 
@@ -387,7 +384,7 @@ std::set<RelationId> Graph::Delete(const std::set<NodeId>& node_ids,
     node_states_[id] = LifeState::Restorable;
   }
   EraseRelations(result);
-  AssertSynced();
+  CheckInvariants();
   return result;
 }
 
@@ -498,7 +495,7 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
       access_[relations_[id].to].push_back(id);
     }
   }
-  AssertSynced();
+  CheckInvariants();
 }
 
 Graph Graph::FromSnapshot(const GraphSnapshot& src) {
@@ -529,7 +526,7 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
     throw std::runtime_error(std::string("Graph::FromSnapshot: ") + e.what());
   }
 
-  g.AssertSynced();
+  g.CheckInvariants();
   return g;
 }
 
@@ -561,7 +558,6 @@ GraphSnapshot Graph::ToSnapshot() const {
                                                 relation.type, relation.description});
     }
   }
-
   return dest;
 }
 
