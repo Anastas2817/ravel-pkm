@@ -147,8 +147,16 @@ $RECYCLE.BIN/
 *.bak
 *.swp
 *~
-# Локальные инструменты (JRE + plantuml.jar для рендера диаграмм)
-tools/
+# Локальные бинарники и артефакты smoke-тестов в tools/ (скрипты .bat/.sh идут в git)
+tools/jdk-*/
+tools/jre.zip
+tools/plantuml.jar
+tools/smoke_*
+tools/ui_smoke.*
+tools/itemchange_log.txt
+tools/build_all.bat
+tools/build_target.bat
+tools/build_ui.bat
 
 # Visual Studio: старый формат настроек CMake (заменён CMakePresets.json)
 CMakeSettings.json
