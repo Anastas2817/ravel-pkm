@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <random>
@@ -40,12 +39,25 @@ void Check(const CommandResult& result, const std::string& operation) {
   }
 }
 
-ravel::storage::FileDoc LoadDoc(const std::filesystem::path& path) {
-  std::ifstream input(path, std::ios::binary);
-  if (!input) {
-    throw std::runtime_error("cannot open input file");
+void RequireSameEntities(const Controller& expected, const Controller& actual) {
+  Require(expected.Nodes().size() == actual.Nodes().size(), "round-trip changed node count");
+  for (const NodeView& node : expected.Nodes()) {
+    const std::optional<NodeView> copy = actual.FindNode(node.id);
+    Require(copy.has_value() && copy->title == node.title &&
+                copy->description == node.description && copy->type == node.type &&
+                copy->size == node.size && copy->position.x == node.position.x &&
+                copy->position.y == node.position.y,
+            "round-trip changed node " + std::to_string(node.id));
   }
-  return ravel::storage::JsonStorage::Load(input);
+  Require(expected.Relations().size() == actual.Relations().size(),
+          "round-trip changed relation count");
+  for (const ravel::app::RelationView& rel : expected.Relations()) {
+    const auto copy = actual.FindRelation(rel.id);
+    Require(copy.has_value() && copy->from == rel.from && copy->to == rel.to &&
+                copy->type == rel.type && copy->description == rel.description &&
+                copy->symmetric == rel.symmetric,
+            "round-trip changed relation " + std::to_string(rel.id));
+  }
 }
 
 std::vector<std::vector<ravel::RelationId>> Sorted(
@@ -96,9 +108,9 @@ NodeView FindNode(const Controller& controller, ravel::NodeId id) {
 }
 
 void Run(const std::filesystem::path& input_path) {
-  const ravel::storage::FileDoc original = LoadDoc(input_path);
   Controller controller;
   Check(controller.Open(input_path), "open");
+  const auto original_hints = Sorted(controller.CycleHints());
 
   const std::size_t original_nodes = controller.Nodes().size();
   const std::size_t original_relations = controller.Relations().size();
@@ -157,18 +169,11 @@ void Run(const std::filesystem::path& input_path) {
 
   const TempFile output;
   Check(controller.SaveAs(output.path()), "save round-trip");
-  const ravel::storage::FileDoc reloaded = LoadDoc(output.path());
-  const ravel::Graph before = ravel::Graph::FromSnapshot(original.snapshot);
-  const ravel::Graph after = ravel::Graph::FromSnapshot(reloaded.snapshot);
-  Require(before.SessionEqual(after), "round-trip changed the graph");
-  Require(Sorted(original.allowed_cycles) == Sorted(reloaded.allowed_cycles),
-          "round-trip changed allowed cycles");
 
   Controller reopened;
   Check(reopened.Open(output.path()), "reopen round-trip");
-  Require(reopened.Nodes().size() == original_nodes &&
-              reopened.Relations().size() == original_relations,
-          "round-trip changed entity counts");
+  RequireSameEntities(controller, reopened);
+  Require(Sorted(reopened.CycleHints()) == original_hints, "round-trip changed allowed cycles");
   std::cout << "[OK] JSON round-trip: " << original_nodes << " nodes, " << original_relations
             << " relations\n";
   std::cout << "VERIFY PASSED: " << input_path.string() << '\n';
