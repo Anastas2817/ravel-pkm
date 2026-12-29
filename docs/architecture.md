@@ -204,7 +204,9 @@ ravel-pkm/
       (`command.hpp`), — добавление новой команды не трогает логику undo/redo.
 - [x] **Итерация через callback-концепты.** `LiveNodeCallback` / `LiveRelationCallback`
       + `ForEachLiveNode/ForEachLiveRelation` позволяют добавлять алгоритмы,
-      не меняя `Graph` (`graph.hpp`). Контракт «не мутировать при итерации»
+      не меняя `Graph` (`graph.hpp`). Колбэк получает `(id, const Node&)` /
+      `(id, const Relation&)` — идентификатор является индексом слота, в самих
+      `Node`/`Relation` поля `id` нет. Контракт «не мутировать при итерации»
       зафиксирован в комментарии.
 - [ ] **Расширение `AnyCommand` требует правки `command.hpp`** (variant,
       `static_assert`). ⚠️ Осознанно: вариант «type-erasure через

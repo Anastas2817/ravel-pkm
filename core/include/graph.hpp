@@ -20,38 +20,38 @@
 
 namespace ravel {
 
-/// Node data; invariants are enforced by Graph on every mutation.
+/// Node data without identity: its slot index in Graph is its id. Invariants are Graph's.
 struct Node {
   bool operator==(const Node&) const = default;
 
-  NodeId id = 0;
   std::string title;
   std::string type;
   std::string description;
   double size = 1;
 };
 
-/// Directed edge data from `from` to `to`; invariants are enforced by Graph.
+/// Directed edge data from `from` to `to`; its id is the slot index in Graph. Invariants are
+/// Graph's.
 struct Relation {
   bool operator==(const Relation&) const = default;
 
-  RelationId id = 0;
   NodeId from = 0;
   NodeId to = 0;
   std::string type;
   std::string description;
 };
 
-/// Callback over live nodes; return false to stop iteration.
+/// Callback over live nodes as (id, node); return false to stop iteration.
 template <typename Fn>
-concept LiveNodeCallback = std::invocable<Fn&, const Node&> &&
-                           std::convertible_to<std::invoke_result_t<Fn&, const Node&>, bool>;
+concept LiveNodeCallback =
+    std::invocable<Fn&, NodeId, const Node&> &&
+    std::convertible_to<std::invoke_result_t<Fn&, NodeId, const Node&>, bool>;
 
-/// Callback over live relations; return false to stop iteration.
+/// Callback over live relations as (id, relation); return false to stop iteration.
 template <typename Fn>
 concept LiveRelationCallback =
-    std::invocable<Fn&, const Relation&> &&
-    std::convertible_to<std::invoke_result_t<Fn&, const Relation&>, bool>;
+    std::invocable<Fn&, RelationId, const Relation&> &&
+    std::convertible_to<std::invoke_result_t<Fn&, RelationId, const Relation&>, bool>;
 
 enum class LifeState : std::uint8_t {
   Dead,        ///< Historical snapshot gap; cannot be restored.
@@ -188,24 +188,24 @@ class Graph {
     Restore({}, ids);
   }
 
-  /// Visits live nodes in ascending id order; returning false stops iteration.
+  /// Visits live nodes in ascending id order passing (id, node); returning false stops iteration.
   /// @pre The callback does not mutate this Graph.
   template <LiveNodeCallback Fn>
   void ForEachLiveNode(Fn&& fn) const {         // NOLINT(cppcoreguidelines-missing-std-forward)
     const NodeId slot_count = NodeSlotCount();  // not "slots": Qt macro
     for (NodeId i = 0; i < slot_count; ++i) {
-      if (HasNode(i) && !fn(nodes_[i])) {
+      if (HasNode(i) && !fn(i, nodes_[i])) {
         return;
       }
     }
   }
-  /// Visits each live relation once in ascending id order; returning false stops iteration.
+  /// Visits each live relation once passing (id, relation); returning false stops iteration.
   /// @pre The callback does not mutate this Graph.
   template <LiveRelationCallback Fn>
   void ForEachLiveRelation(Fn&& fn) const {  // NOLINT(cppcoreguidelines-missing-std-forward)
     const RelationId slot_count = RelationSlotCount();
     for (RelationId i = 0; i < slot_count; ++i) {
-      if (HasRelation(i) && !fn(relations_[i])) {
+      if (HasRelation(i) && !fn(i, relations_[i])) {
         return;
       }
     }

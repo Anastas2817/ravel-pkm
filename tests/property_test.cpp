@@ -78,13 +78,13 @@ class Rng {
 // концы живого ребра живы (инвариант 4), позиция читается для каждого живого
 // узла (наблюдаемая часть инварианта 8).
 void CheckInvariants(const ravel::Graph& g) {
-  g.ForEachLiveNode([&g](const ravel::Node& node) {
-    EXPECT_NO_THROW((void)g.GetPosition(node.id));
+  g.ForEachLiveNode([&g](ravel::NodeId id, const ravel::Node& node) {
+    EXPECT_NO_THROW((void)g.GetPosition(id));
     EXPECT_NO_THROW((void)g.ResolveNode(node.type)) << "live node with unknown type: " << node.type;
     return true;
   });
   std::set<std::tuple<ravel::NodeId, ravel::NodeId, std::string>> live_tuples;
-  g.ForEachLiveRelation([&g, &live_tuples](const ravel::Relation& relation) {
+  g.ForEachLiveRelation([&g, &live_tuples](ravel::RelationId, const ravel::Relation& relation) {
     EXPECT_TRUE(g.HasNode(relation.from));
     EXPECT_TRUE(g.HasNode(relation.to));
     const bool symmetric = g.ResolveRelation(relation.type).symmetric;
@@ -161,7 +161,7 @@ std::size_t CheckAdvisorOracles(const ravel::Graph& g) {
   }
 
   std::vector<std::size_t> degree(g.NodeSlotCount(), 0);
-  g.ForEachLiveRelation([&degree](const ravel::Relation& relation) {
+  g.ForEachLiveRelation([&degree](ravel::RelationId, const ravel::Relation& relation) {
     degree[relation.from] = std::min<std::size_t>(255, degree[relation.from] + 1);
     if (relation.to != relation.from) {
       degree[relation.to] = std::min<std::size_t>(255, degree[relation.to] + 1);
@@ -528,8 +528,8 @@ TEST(ControllerProperty, RandomSequencesFullUndoRedo) {
 
 std::vector<ravel::NodeId> LiveIdsOf(const ravel::Graph& g) {
   std::vector<ravel::NodeId> ids;
-  g.ForEachLiveNode([&ids](const ravel::Node& node) {
-    ids.push_back(node.id);
+  g.ForEachLiveNode([&ids](ravel::NodeId id, const ravel::Node&) {
+    ids.push_back(id);
     return true;
   });
   return ids;
@@ -537,8 +537,8 @@ std::vector<ravel::NodeId> LiveIdsOf(const ravel::Graph& g) {
 
 std::vector<ravel::RelationId> LiveRelIdsOf(const ravel::Graph& g) {
   std::vector<ravel::RelationId> ids;
-  g.ForEachLiveRelation([&ids](const ravel::Relation& rel) {
-    ids.push_back(rel.id);
+  g.ForEachLiveRelation([&ids](ravel::RelationId id, const ravel::Relation&) {
+    ids.push_back(id);
     return true;
   });
   return ids;

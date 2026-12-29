@@ -210,16 +210,13 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
       EXPECT_FALSE(g.HasNode(id));
     }
   }
-  EXPECT_EQ(g.GetNode(kAliveNode1).id, kAliveNode1);
   EXPECT_EQ(g.GetNode(kAliveNode1).title, "Ряд Дирихле");
   EXPECT_EQ(g.GetNode(kAliveNode1).type, "model");
-  EXPECT_EQ(g.GetNode(kAliveNode2).id, kAliveNode2);
   EXPECT_EQ(g.GetNode(kAliveNode2).title, "Гармонический ряд");
   EXPECT_EQ(g.GetNode(kAliveNode2).type, "model");
   EXPECT_EQ(g.GetNode(kAliveNode2).description, "1/n");
   EXPECT_EQ(g.GetNode(kAliveNode2).size, size);
   EXPECT_EQ(g.GetPosition(kAliveNode2), pos);
-  EXPECT_EQ(g.GetNode(kAliveNode3).id, kAliveNode3);
   EXPECT_EQ(g.GetNode(kAliveNode3).title, "Телескопический ряд");
   EXPECT_EQ(g.GetNode(kAliveNode3).type, "model");
 
@@ -281,8 +278,8 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   EXPECT_EQ(g.GetRelation(0).to, 0);
 
   std::vector<RelationId> live_ids;
-  g.ForEachLiveRelation([&live_ids](const Relation& relation) {
-    live_ids.push_back(relation.id);
+  g.ForEachLiveRelation([&live_ids](RelationId id, const Relation&) {
+    live_ids.push_back(id);
     return true;
   });
   EXPECT_EQ(live_ids, std::vector<RelationId>{0});
@@ -507,12 +504,12 @@ TEST(GraphForEachLive, TryIterate) {
 
   std::vector<NodeId> live_node_ids;
   std::vector<RelationId> live_relation_ids;
-  src.ForEachLiveNode([&live_node_ids](const Node& node) {
-    live_node_ids.push_back(node.id);
+  src.ForEachLiveNode([&live_node_ids](NodeId id, const Node&) {
+    live_node_ids.push_back(id);
     return true;
   });
-  src.ForEachLiveRelation([&live_relation_ids](const Relation& relation) {
-    live_relation_ids.push_back(relation.id);
+  src.ForEachLiveRelation([&live_relation_ids](RelationId id, const Relation&) {
+    live_relation_ids.push_back(id);
     return true;
   });
 
@@ -523,29 +520,34 @@ TEST(GraphForEachLive, TryIterate) {
 
   const NodeId search_for_id = 3;
   Node search_for{};
-  src.ForEachLiveNode([&search_for](const Node& node) {
-    if (search_for_id == node.id) {
+  bool found_node = false;
+  src.ForEachLiveNode([&search_for, &found_node, search_for_id](NodeId id, const Node& node) {
+    if (search_for_id == id) {
       search_for = node;
+      found_node = true;
       return false;
     } else {
       return true;
     }
   });
-  EXPECT_EQ(search_for.id, search_for_id);
+  EXPECT_TRUE(found_node);
   EXPECT_EQ(search_for.title, "Признак Дирихле");
   EXPECT_EQ(search_for.type, "model");
 
   const RelationId search_for_id_r = 3;
   Relation search_for_r{};
-  src.ForEachLiveRelation([&search_for_r](const Relation& relation) {
-    if (search_for_id_r == relation.id) {
-      search_for_r = relation;
-      return false;
-    } else {
-      return true;
-    }
-  });
-  EXPECT_EQ(search_for_r.id, search_for_id_r);
+  bool found_rel = false;
+  src.ForEachLiveRelation(
+      [&search_for_r, &found_rel, search_for_id_r](RelationId id, const Relation& relation) {
+        if (search_for_id_r == id) {
+          search_for_r = relation;
+          found_rel = true;
+          return false;
+        } else {
+          return true;
+        }
+      });
+  EXPECT_TRUE(found_rel);
   EXPECT_EQ(search_for_r.from, 0);
   EXPECT_EQ(search_for_r.to, 3);
   EXPECT_EQ(search_for_r.type, "has_special_case");
@@ -1530,9 +1532,9 @@ TEST(GraphForEachLive, EarlyStopAndExhaustionSkipDeletedSlots) {
   int calls = 0;
   int stop_after = 1;
   std::vector<NodeId> visited_nodes;
-  auto node_fn = [&](const Node& node) {
+  auto node_fn = [&](NodeId id, const Node&) {
     ++calls;
-    visited_nodes.push_back(node.id);
+    visited_nodes.push_back(id);
     return calls != stop_after;
   };
   g.ForEachLiveNode(node_fn);
@@ -1547,9 +1549,9 @@ TEST(GraphForEachLive, EarlyStopAndExhaustionSkipDeletedSlots) {
   calls = 0;
   stop_after = 1;
   std::vector<RelationId> visited_relations;
-  auto rel_fn = [&](const Relation& rel) {
+  auto rel_fn = [&](RelationId id, const Relation&) {
     ++calls;
-    visited_relations.push_back(rel.id);
+    visited_relations.push_back(id);
     return calls != stop_after;
   };
   g.ForEachLiveRelation(rel_fn);
@@ -1590,7 +1592,7 @@ TEST(GraphChangeFields, LongStringsAndSingleFieldChanges) {
   (void)g.ChangeNode(n0, alt_title, nt2, alt_desc, 4.0);
   EXPECT_EQ(g.GetNode(n0).size, 4.0);
   (void)g.ChangeNode(n0, title, nt1, desc, 2.0);
-  EXPECT_EQ(g.GetNode(n0), Node(n0, title, nt1, desc, 2.0));
+  EXPECT_EQ(g.GetNode(n0), Node(title, nt1, desc, 2.0));
 
   EXPECT_EQ(g.ChangeRelation(r0, rt1, desc).type, rt1);
   (void)g.ChangeRelation(r0, rt1, alt_desc);
@@ -1598,7 +1600,7 @@ TEST(GraphChangeFields, LongStringsAndSingleFieldChanges) {
   (void)g.ChangeRelation(r0, rt2, alt_desc);
   EXPECT_EQ(g.GetRelation(r0).type, rt2);
   (void)g.ChangeRelation(r0, rt1, desc);
-  EXPECT_EQ(g.GetRelation(r0), Relation(r0, n0, n1, rt1, desc));
+  EXPECT_EQ(g.GetRelation(r0), Relation(n0, n1, rt1, desc));
 }
 
 TEST(CoreDtoEquality, FieldByFieldComparisonsCoverShortCircuitBranches) {
@@ -1694,21 +1696,19 @@ TEST(CoreDtoEquality, FieldByFieldComparisonsCoverShortCircuitBranches) {
     EXPECT_FALSE(gs == other);
   }
 
-  const Node node(3, "title", "nt", "desc", 2.5);
+  const Node node("title", "nt", "desc", 2.5);
   EXPECT_TRUE(node == node);
-  EXPECT_FALSE(node == Node(4, "title", "nt", "desc", 2.5));
-  EXPECT_FALSE(node == Node(3, "other", "nt", "desc", 2.5));
-  EXPECT_FALSE(node == Node(3, "title", "other", "desc", 2.5));
-  EXPECT_FALSE(node == Node(3, "title", "nt", "other", 2.5));
-  EXPECT_FALSE(node == Node(3, "title", "nt", "desc", 9.0));
+  EXPECT_FALSE(node == Node("other", "nt", "desc", 2.5));
+  EXPECT_FALSE(node == Node("title", "other", "desc", 2.5));
+  EXPECT_FALSE(node == Node("title", "nt", "other", 2.5));
+  EXPECT_FALSE(node == Node("title", "nt", "desc", 9.0));
 
-  const Relation rel(5, 3, 2, "rt", "desc");
+  const Relation rel(3, 2, "rt", "desc");
   EXPECT_TRUE(rel == rel);
-  EXPECT_FALSE(rel == Relation(6, 3, 2, "rt", "desc"));
-  EXPECT_FALSE(rel == Relation(5, 7, 2, "rt", "desc"));
-  EXPECT_FALSE(rel == Relation(5, 3, 8, "rt", "desc"));
-  EXPECT_FALSE(rel == Relation(5, 3, 2, "other", "desc"));
-  EXPECT_FALSE(rel == Relation(5, 3, 2, "rt", "other"));
+  EXPECT_FALSE(rel == Relation(7, 2, "rt", "desc"));
+  EXPECT_FALSE(rel == Relation(3, 8, "rt", "desc"));
+  EXPECT_FALSE(rel == Relation(3, 2, "other", "desc"));
+  EXPECT_FALSE(rel == Relation(3, 2, "rt", "other"));
 
   const ravel::NodeType nt{"#112233", ravel::Shape::rect, "#445566"};
   EXPECT_TRUE(nt == nt);

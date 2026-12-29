@@ -33,13 +33,13 @@ using Adjacency = std::vector<std::vector<Arc>>;
 // lists (to, relation id) arcs of that type.
 std::map<std::string, Adjacency> BuildAdjacencyByType(const Graph& g) {
   std::map<std::string, Adjacency> by_type;
-  g.ForEachLiveRelation([&by_type](const Relation& rel) {
+  g.ForEachLiveRelation([&by_type](RelationId id, const Relation& rel) {
     Adjacency& adj = by_type[rel.type];
     const NodeId needed = std::max(rel.from, rel.to) + 1;
     if (adj.size() < needed) {
       adj.resize(needed);
     }
-    adj[rel.from].push_back({rel.to, rel.id});
+    adj[rel.from].push_back({rel.to, id});
     return true;
   });
   return by_type;
@@ -129,7 +129,7 @@ std::vector<std::uint8_t> FindHubHints(const Graph& g) {
   const NodeId sz = g.NodeSlotCount();
   constexpr std::uint16_t kMaxDegree = std::numeric_limits<std::uint8_t>::max();
   std::vector<std::uint16_t> degree(sz, 0);
-  g.ForEachLiveRelation([&degree](const Relation& r) {
+  g.ForEachLiveRelation([&degree](RelationId /*id*/, const Relation& r) {
     if (degree[r.from] < kMaxDegree) {
       ++degree[r.from];
     }

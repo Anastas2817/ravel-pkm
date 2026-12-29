@@ -20,7 +20,6 @@ void Graph::CheckNodeSlots() const noexcept {
   for (std::size_t i = 0; i < nodes_.size(); ++i) {
     assert(std::isfinite(positions_[i].x) && std::isfinite(positions_[i].y));
     if (node_states_[i] == LifeState::Alive) {
-      assert(nodes_[i].id == i);
       assert(ontology_.HasNodeType(nodes_[i].type));
       assert(nodes_[i].size > 0 && std::isfinite(nodes_[i].size));
     } else {
@@ -50,7 +49,6 @@ void Graph::CheckLiveRelationsInAccess() const noexcept {
       continue;  // Non-Alive ids are already proven absent from access_ entries.
     }
     const Relation& rel = relations_[id];
-    assert(rel.id == id);
     assert(HasNode(rel.from) && HasNode(rel.to));
     assert(ontology_.HasRelationType(rel.type));
     // Exactly once per endpoint list; with CheckAccessEntries this forbids
@@ -185,7 +183,7 @@ NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::st
     positions_.resize(slots, Position{0.0, 0.0});
     node_states_.resize(slots, LifeState::Dead);
   }
-  nodes_[id] = Node{id, std::move(title), std::move(type), std::move(description), size};
+  nodes_[id] = Node{std::move(title), std::move(type), std::move(description), size};
   positions_[id] = position;
   node_states_[id] = LifeState::Alive;
   return id;
@@ -215,7 +213,7 @@ Node Graph::ChangeNode(NodeId id, const std::string& title, const std::string& t
     CheckInvariants();
     return src;
   }
-  nodes_[id] = Node(id, title, type, description, size);
+  nodes_[id] = Node(title, type, description, size);
   CheckInvariants();
   return src;
 }
@@ -255,7 +253,7 @@ RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::str
     relations_.resize(slots);
     relation_states_.resize(slots, LifeState::Dead);
   }
-  relations_[id] = Relation{id, from, to, std::move(type), std::move(description)};
+  relations_[id] = Relation{from, to, std::move(type), std::move(description)};
   relation_states_[id] = LifeState::Alive;
   access_[from].push_back(id);
   if (to != from) {
@@ -285,7 +283,7 @@ Relation Graph::ChangeRelation(RelationId id, const std::string& type,
     CheckInvariants();
     return src;
   }
-  relations_[id] = Relation(id, src.from, src.to, type, description);
+  relations_[id] = Relation(src.from, src.to, type, description);
   CheckInvariants();
   return src;
 }
@@ -546,7 +544,7 @@ GraphSnapshot Graph::ToSnapshot() const {
     if (node_states_[i] == LifeState::Alive) {
       const Node& node = nodes_[i];
       dest.nodes.push_back(
-          NodeSnapshot{node.id, node.title, node.type, node.description, node.size, positions_[i]});
+          NodeSnapshot{i, node.title, node.type, node.description, node.size, positions_[i]});
     }
   }
 
@@ -554,8 +552,8 @@ GraphSnapshot Graph::ToSnapshot() const {
   for (RelationId i = 0; i < rel_slots; ++i) {
     if (relation_states_[i] == LifeState::Alive) {
       const Relation& relation = relations_[i];
-      dest.relations.push_back(RelationSnapshot{relation.id, relation.from, relation.to,
-                                                relation.type, relation.description});
+      dest.relations.push_back(
+          RelationSnapshot{i, relation.from, relation.to, relation.type, relation.description});
     }
   }
   return dest;

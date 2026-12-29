@@ -111,13 +111,13 @@ struct ChangeNodeCmd {
   std::string type;
   std::string description;
   double size;
-  ravel::Node prev{0, "", "", ""};  // captured by Do(); braces: parens would parse as a method
+  ravel::Node prev{"", "", ""};  // captured by Do(); braces: parens would parse as a method
   CommandResult Do(ravel::Graph& g) {
     prev = g.ChangeNode(id, title, type, description, size);
     return {};
   }
   CommandResult Undo(ravel::Graph& g) const {
-    g.ChangeNode(prev.id, prev.title, prev.type, prev.description, prev.size);
+    g.ChangeNode(id, prev.title, prev.type, prev.description, prev.size);
     return {};
   }
 };
@@ -126,13 +126,13 @@ struct ChangeRelationCmd {
   ravel::RelationId id;
   std::string type;
   std::string description;
-  ravel::Relation prev{0, 0, 0, "", ""};
+  ravel::Relation prev{0, 0, "", ""};
   CommandResult Do(ravel::Graph& g) {
     prev = g.ChangeRelation(id, type, description);
     return {};
   }
   CommandResult Undo(ravel::Graph& g) const {
-    g.ChangeRelation(prev.id, prev.type, prev.description);
+    g.ChangeRelation(id, prev.type, prev.description);
     return {};
   }
 };
