@@ -30,4 +30,4 @@ add_library(ravel::core ALIAS ravel_core)
 
 # C++23 (см. корневой CMakeLists): concepts и constexpr-хелперы в graph.hpp,
 # дальше по цепочке зависимостей — std::expected в app/command.hpp.
-target_compile_features(ravel_core INTERFACE cxx_std_23)
+target_compile_features(ravel_core PUBLIC cxx_std_23)
