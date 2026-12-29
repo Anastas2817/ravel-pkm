@@ -3,43 +3,108 @@
 #include "algorithms.hpp"
 
 #include <algorithm>
+#include <format>
+#include <stdexcept>
 #include <utility>
 
 namespace ravel {
 
-AllowedCycles AllowedCycles::FromCycles(const Graph& g, CycleList cycles) {
-  AllowedCycles result;
-  result.cycles_.reserve(cycles.size());
-  for (auto& cycle : cycles) {
-    const bool alive_only =
-        std::ranges::all_of(cycle, [&](RelationId id) { return g.HasRelation(id); });
-    if (alive_only) {
-      result.cycles_.push_back(std::move(cycle));
+bool AllowedCycles::IsStale(const Graph& g, const Cycle& cycle) {
+  if (cycle.empty()) {
+    return true;
+  }
+  // Check liveness before GetRelation: GetRelation throws DomainError on dead ids.
+  for (const RelationId id : cycle) {
+    if (!g.HasRelation(id)) {
+      return true;
     }
   }
-  std::ranges::sort(result.cycles_);
+  const Relation last = g.GetRelation(cycle.back());
+  NodeId prev_to = last.to;
+  for (const RelationId id : cycle) {
+    const Relation cur = g.GetRelation(id);
+    if (prev_to != cur.from || last.type != cur.type) {
+      return true;
+    }
+    prev_to = cur.to;
+  }
+  return false;
+}
+
+void AllowedCycles::CanonicalizeInPlace(Cycle& cycle) {
+  if (cycle.size() < 2) {
+    return;
+  }
+  // Rotate so the largest (newest) relation id comes first; keep traversal order.
+  const auto newest = std::max_element(cycle.begin(), cycle.end());
+  std::rotate(cycle.begin(), newest, cycle.end());
+}
+
+AllowedCycles AllowedCycles::FromCycles(const Graph& g, CycleList cycles) {
+  for (std::size_t i = 0; i < cycles.size(); ++i) {
+    if (IsStale(g, cycles[i])) {
+      throw std::runtime_error(std::format(
+          "AllowedCycles::FromCycles: allowed_cycles[{}] is empty, has dead relation id, "
+          "or is not a closed path of one relation type",
+          i));
+    }
+    CanonicalizeInPlace(cycles[i]);
+  }
+  std::ranges::sort(cycles);
+  // Canonicalization collapses cyclic shifts of one cycle, so adjacent duplicates after
+  // sorting catch both exact repeats and differently shifted copies of the same cycle.
+  if (const auto dup = std::ranges::adjacent_find(cycles); dup != cycles.end()) {
+    throw std::runtime_error(std::format(
+        "AllowedCycles::FromCycles: duplicate cycle (canonical form starts with relation id {})",
+        dup->front()));
+  }
+  AllowedCycles result;
+  result.cycles_ = std::move(cycles);
   return result;
 }
 
-void AllowedCycles::Add(const Cycle& cycle) {
-  if (std::ranges::find(cycles_, cycle) == cycles_.end()) {
-    cycles_.push_back(cycle);
+void AllowedCycles::Add(const Graph& g, const Cycle& cycle) {
+  if (IsStale(g, cycle)) {
+    throw DomainError(
+        "AllowedCycles::Add cycle is empty, has dead relation id, or is not a closed path "
+        "of one relation type");
   }
+  Cycle canonical = cycle;
+  CanonicalizeInPlace(canonical);
+  // Common case (freshly completed cycle has the newest relation id): canonical form is
+  // greater than all existing entries, so uniqueness and sorted order hold without search.
+  if (cycles_.empty() || cycles_.back() < canonical) {
+    cycles_.push_back(std::move(canonical));
+    return;
+  }
+  const auto it = std::ranges::lower_bound(cycles_, canonical);
+  if (it != cycles_.end() && *it == canonical) {
+    throw DomainError("AllowedCycles::Add duplicate cycle");
+  }
+  cycles_.insert(it, std::move(canonical));
 }
 
 AllowedCycles::CycleList AllowedCycles::FilterHints(const Graph& g) {
+  // Build the next state separately and commit via noexcept swap: bad_alloc from
+  // IsStale (GetRelation copies Relation) or FindCycleHints leaves cycles_ unchanged.
+  CycleList kept;
+  kept.reserve(cycles_.size());
+  for (const Cycle& c : cycles_) {
+    if (!IsStale(g, c)) {
+      kept.push_back(c);
+    }
+  }
+
   CycleList actual = FindCycleHints(g);
-  CycleList retained;
-  retained.reserve(actual.size());
   for (auto it = actual.begin(); it != actual.end();) {
-    if (std::ranges::find(cycles_, *it) != cycles_.end()) {
-      retained.push_back(*it);
+    CanonicalizeInPlace(*it);
+    if (std::ranges::binary_search(kept, *it)) {
       it = actual.erase(it);
     } else {
       ++it;
     }
   }
-  cycles_ = std::move(retained);
+  cycles_.swap(kept);
   return actual;
 }
 

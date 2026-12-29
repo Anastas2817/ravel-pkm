@@ -1734,12 +1734,23 @@ TEST(CoreDtoEquality, FieldByFieldComparisonsCoverShortCircuitBranches) {
   ont_c.AddRelationType("rt2", "#556677", ravel::Arrow::dashed, false, false);
   EXPECT_FALSE(ont_a == ont_c);
 
+  ravel::Graph cycle_g;
+  cycle_g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  cycle_g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  cycle_g.AddNode("A", "nt");
+  cycle_g.AddNode("B", "nt");
+  cycle_g.AddNode("C", "nt");
+  cycle_g.AddRelation(0, 1, "rt");
+  cycle_g.AddRelation(1, 2, "rt");
+  cycle_g.AddRelation(2, 0, "rt");
+  cycle_g.AddRelation(0, 0, "rt");  // id 3: self-loop
+
   ravel::AllowedCycles ac_a, ac_b;
   EXPECT_TRUE(ac_a == ac_b);
-  ac_a.Add({1, 2});
+  ac_a.Add(cycle_g, {0, 1, 2});
   EXPECT_FALSE(ac_a == ac_b);
   ac_b = ac_a;
   EXPECT_TRUE(ac_a == ac_b);
-  ac_b.Add({2, 1});
+  ac_b.Add(cycle_g, {3});
   EXPECT_FALSE(ac_a == ac_b);
 }

@@ -206,7 +206,7 @@ std::vector<std::vector<RelationId>> Controller::CycleHints() {
 }
 
 void Controller::MarkCycleAllowed(const std::vector<RelationId>& hint) {
-  s_.allowed_cycles.Add(hint);
+  s_.allowed_cycles.Add(s_.g, hint);
 }
 
 std::vector<uint8_t> Controller::HubHints() const {

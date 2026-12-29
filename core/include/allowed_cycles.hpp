@@ -8,8 +8,9 @@
 
 namespace ravel {
 
-/// User-marked cycle hints (relation id lists in traversal order).
-/// Owns the filtering policy; neither Graph nor storage depends on it.
+/// User-marked cycle hints stored canonically: each cycle is rotated to start from
+/// its largest (newest) relation id (traversal direction kept), outer list sorted
+/// and free of duplicates. Owns the filtering policy; neither Graph nor storage depends on it.
 class AllowedCycles {
  public:
   using Cycle = std::vector<RelationId>;
@@ -17,21 +18,32 @@ class AllowedCycles {
 
   bool operator==(const AllowedCycles&) const noexcept = default;
 
-  /// @return Marks whose relation ids are all alive in g; outer list sorted, inner order kept.
+  /// @throws std::runtime_error if any cycle is empty, references a non-alive relation id,
+  /// is not a closed path of a single relation type, or duplicates another cycle (also as
+  /// a cyclic shift). All marks are canonicalized and sorted; Controller::Open maps the
+  /// error to ControllerError::IoError.
   [[nodiscard]] static AllowedCycles FromCycles(const Graph& g, CycleList cycles);
 
-  /// Adds a mark unless the exact traversal sequence is already recorded.
-  void Add(const Cycle& cycle);
+  /// @throws DomainError if cycle is invalid by IsStale or already recorded (up to rotation).
+  /// Appends in amortized O(1) when the new canonical cycle is greater than the last one
+  /// (typical for a newly completed cycle with the newest relation id); keeps cycles_ sorted.
+  /// Strong exception guarantee: on DomainError or std::bad_alloc cycles_ is unchanged.
+  void Add(const Graph& g, const Cycle& cycle);
 
-  /// Keeps only marks matching current FindCycleHints(g) and returns the unmarked hints.
+  /// Drops only stale marks (a dead edge, broken closure or mixed relation type) and
+  /// returns unmarked hints. Absence of a cycle from FindCycleHints does not drop its mark.
+  /// Strong exception guarantee via commit-at-end swap: on std::bad_alloc cycles_ is unchanged.
   [[nodiscard]] CycleList FilterHints(const Graph& g);
 
-  /// @return Stored marks (inner order is traversal order, matched by FilterHints).
+  /// @return Stored marks (invariant: unique closed single-type cycles on alive edges,
+  /// each starting with its max relation id; cycles_ sorted ascending).
   [[nodiscard]] const CycleList& Cycles() const noexcept {
     return cycles_;
   }
 
  private:
+  static bool IsStale(const Graph& g, const Cycle& cycle);
+  static void CanonicalizeInPlace(Cycle& cycle);
   CycleList cycles_;
 };
 

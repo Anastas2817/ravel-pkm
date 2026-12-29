@@ -421,14 +421,13 @@ TEST_F(ControllerIoTest, CycleHintsCanBeMarkedAllowed) {
 
   const auto hints = c.CycleHints();
   ASSERT_EQ(hints.size(), 1);
-  EXPECT_EQ(hints.front(), (std::vector<ravel::RelationId>{0, 1, 2}));
+  // CycleHints returns canonical form: rotated to start from max relation id.
+  EXPECT_EQ(hints.front(), (std::vector<ravel::RelationId>{2, 0, 1}));
   c.MarkCycleAllowed(hints.front());
   EXPECT_TRUE(c.CycleHints().empty());
 }
 
-TEST_F(ControllerIoTest, OpenFiltersAllowedCyclesByLiveRelations) {
-  // Циклы с мёртвыми/несуществующими рёбрами отбрасываются при Open, живые
-  // пользовательские циклы сохраняются (и внутренний порядок обхода в них не трогается).
+ravel::Graph MakeControllerTriangleGraph() {
   ravel::Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
   g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, true);
@@ -438,9 +437,14 @@ TEST_F(ControllerIoTest, OpenFiltersAllowedCyclesByLiveRelations) {
   g.AddRelation(0, 1, "rt");
   g.AddRelation(1, 2, "rt");
   g.AddRelation(2, 0, "rt");
+  return g;
+}
+
+TEST_F(ControllerIoTest, OpenCanonicalizesValidAllowedCycles) {
+  const ravel::Graph g = MakeControllerTriangleGraph();
   {
     std::ofstream out(good_path_, std::ios::binary);
-    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {{7, 8}, {1, 2, 0}, {2, 0}}}, out);
+    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {{1, 2, 0}}}, out);
   }
 
   ravel::app::Controller c;
@@ -449,7 +453,28 @@ TEST_F(ControllerIoTest, OpenFiltersAllowedCyclesByLiveRelations) {
   ASSERT_TRUE(c.SaveAs(resaved).has_value());
   std::ifstream in(resaved, std::ios::binary);
   const auto doc = ravel::storage::JsonStorage::Load(in);
-  EXPECT_EQ(doc.allowed_cycles, (std::vector<std::vector<ravel::RelationId>>{{1, 2, 0}, {2, 0}}));
+  EXPECT_EQ(doc.allowed_cycles, (std::vector<std::vector<ravel::RelationId>>{{2, 0, 1}}));
+}
+
+TEST_F(ControllerIoTest, OpenRejectsStaleOrBrokenAllowedCyclesWithIoError) {
+  const ravel::Graph g = MakeControllerTriangleGraph();
+  for (const auto& allowed : std::vector<std::vector<std::vector<ravel::RelationId>>>{
+           {{7, 8}},                // несуществующие id рёбер
+           {{0, 1}},                // живые id, но путь не замкнут
+           {{0, 1, 2}, {99}},       // одна живая пометка не спасает испорченную соседнюю
+           {{}},                    // пустой цикл
+           {{0, 1, 2}, {2, 0, 1}},  // дубль цикла в другом циклическом сдвиге
+           {{0, 1, 2}, {0, 1, 2}},  // точный дубль цикла
+       }) {
+    {
+      std::ofstream out(good_path_, std::ios::binary);
+      ravel::storage::JsonStorage::Save({g.ToSnapshot(), allowed}, out);
+    }
+    ravel::app::Controller c;
+    const auto res = c.Open(good_path_);
+    ASSERT_FALSE(res.has_value()) << "expected Open failure for invalid allowed_cycles";
+    EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  }
 }
 
 TEST_F(ControllerIoTest, RelationsFollowsDeleteAndUndo) {
