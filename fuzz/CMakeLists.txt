@@ -18,3 +18,9 @@ target_link_libraries(ravel_storage_fuzz PRIVATE
     ravel::core)
 target_compile_options(ravel_storage_fuzz PRIVATE -fsanitize=fuzzer)
 target_link_options(ravel_storage_fuzz PRIVATE -fsanitize=fuzzer)
+
+# Coverage-guided фаззинг работает только при инструментации самих библиотек,
+# а не одной обёртки: fuzzer-no-link включает -fsanitize-coverage без линковки
+# рантайма libFuzzer (она линкуется один раз в исполняемый файл флагом выше).
+target_compile_options(ravel_core PRIVATE -fsanitize=fuzzer-no-link)
+target_compile_options(ravel_storage PRIVATE -fsanitize=fuzzer-no-link)

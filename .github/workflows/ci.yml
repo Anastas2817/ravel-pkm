@@ -280,8 +280,9 @@ jobs:
           $(find core storage app -name '*.cpp')
 
   # Fuzz: libFuzzer + ASan/UBSan. Санитайзеры через -D (дойти и до линковки,
-  # см. комментарий job sanitizers); -fsanitize=fuzzer добавляет только
-  # цель ravel_storage_fuzz (fuzz/CMakeLists.txt). Исключения из Load/
+  # см. комментарий job sanitizers); движок -fsanitize=fuzzer линкуется только
+  # в ravel_storage_fuzz, а ravel_core/ravel_storage собираются с покрытием
+  # через fuzzer-no-link (fuzz/CMakeLists.txt). Исключения из Load/
   # FromSnapshot на malformed-входе — легальный исход; краш = находка ASan.
   fuzz:
     name: fuzz (Ubuntu · Clang · libFuzzer+ASan)
