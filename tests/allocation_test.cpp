@@ -256,8 +256,8 @@ TEST(AllowedCyclesAllocation, BadAllocInAddLeavesMarksUnchanged) {
     std::vector<ravel::RelationId> existing;
     std::vector<ravel::RelationId> incoming;
   };
-  // Case 1: push_back tail path ({5}->{3} larger); case 2: insert at lower_bound ({2,0,1} < {3}).
-  for (const Case c : std::vector<Case>{{{2, 0, 1}, {3}}, {{3}, {0, 1, 2}}}) {
+  // Case 1: push_back tail path ({3} > {2,0,1}); case 2: insert at lower_bound ({2,0,1} < {3}).
+  for (const Case& c : std::vector<Case>{{{2, 0, 1}, {3}}, {{3}, {0, 1, 2}}}) {
     ravel::AllowedCycles clean;
     clean.Add(g, c.existing);
     ravel::AllowedCycles expected = clean;
