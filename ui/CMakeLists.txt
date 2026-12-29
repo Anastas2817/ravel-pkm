@@ -41,9 +41,7 @@ target_include_directories(ravel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 target_link_libraries(ravel PRIVATE
     Qt6::Widgets
-    ravel::app
-    ravel::core
-    ravel::storage)
+    ravel::app)
 
 # ---------------------------------------------------------------------------
 # windeployqt: после сборки подкладываем Qt-DLL рядом с ravel.exe,

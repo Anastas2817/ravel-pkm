@@ -4,7 +4,6 @@
 #include "graph.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -39,19 +38,8 @@ struct AddNodeCmd {
   double size = 1;
   Position initial_position{0.0, 0.0};  // helper without layout
   std::optional<ravel::NodeId> obtained_id = std::nullopt;
-  CommandResult Do(ravel::Graph& g) {
-    if (!obtained_id.has_value()) {
-      obtained_id = g.AddNode(title, type, description, size, initial_position);
-    } else {
-      g.RestoreNodes({*obtained_id});
-    }
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) {
-    assert(obtained_id.has_value());
-    g.DeleteNodes({*obtained_id});
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g);
 };
 
 // Same redo contract as AddNodeCmd: an engaged obtained_id => restore, not create.
@@ -61,33 +49,16 @@ struct AddRelationCmd {
   std::string type;
   std::string description;
   std::optional<ravel::RelationId> obtained_id = std::nullopt;
-  CommandResult Do(ravel::Graph& g) {
-    if (!obtained_id.has_value()) {
-      obtained_id = g.AddRelation(from, to, type, description);
-    } else {
-      g.RestoreRelations({*obtained_id});
-    }
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) {
-    assert(obtained_id.has_value());
-    g.DeleteRelations({*obtained_id});
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g);
 };
 
 struct DeleteCmd {
   std::set<ravel::NodeId> node_ids;
   std::set<ravel::RelationId> rel_ids;
   std::set<ravel::RelationId> deleted_relations;  // captured by Do()
-  CommandResult Do(ravel::Graph& g) {
-    deleted_relations = g.Delete(node_ids, rel_ids);
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) const {
-    g.Restore(node_ids, deleted_relations);
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g) const;
 };
 
 // Moves a node and captures its previous position for Undo.
@@ -95,14 +66,8 @@ struct MoveNodeCmd {
   ravel::NodeId id;
   ravel::Position from{};  // captured by Do()
   ravel::Position to;
-  CommandResult Do(ravel::Graph& g) {
-    from = g.MoveNode(id, to);
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) const {
-    g.MoveNode(id, from);
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g) const;
 };
 
 struct ChangeNodeCmd {
@@ -112,14 +77,8 @@ struct ChangeNodeCmd {
   std::string description;
   double size;
   ravel::Node prev{"", "", ""};  // captured by Do(); braces: parens would parse as a method
-  CommandResult Do(ravel::Graph& g) {
-    prev = g.ChangeNode(id, title, type, description, size);
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) const {
-    g.ChangeNode(id, prev.title, prev.type, prev.description, prev.size);
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g) const;
 };
 
 struct ChangeRelationCmd {
@@ -127,14 +86,8 @@ struct ChangeRelationCmd {
   std::string type;
   std::string description;
   ravel::Relation prev{0, 0, "", ""};
-  CommandResult Do(ravel::Graph& g) {
-    prev = g.ChangeRelation(id, type, description);
-    return {};
-  }
-  CommandResult Undo(ravel::Graph& g) const {
-    g.ChangeRelation(id, prev.type, prev.description);
-    return {};
-  }
+  CommandResult Do(ravel::Graph& g);
+  CommandResult Undo(ravel::Graph& g) const;
 };
 
 template <typename C>
@@ -148,12 +101,8 @@ static_assert(Command<AddNodeCmd> && Command<AddRelationCmd> && Command<MoveNode
 using AnyCommand = std::variant<AddNodeCmd, AddRelationCmd, MoveNodeCmd, ChangeNodeCmd,
                                 ChangeRelationCmd, DeleteCmd>;
 
-inline CommandResult Do(AnyCommand& c, ravel::Graph& g) {
-  return std::visit([&g](auto& x) { return x.Do(g); }, c);
-}
-inline CommandResult Undo(AnyCommand& c, ravel::Graph& g) {
-  return std::visit([&g](auto& x) { return x.Undo(g); }, c);
-}
+CommandResult Do(AnyCommand& c, ravel::Graph& g);
+CommandResult Undo(AnyCommand& c, ravel::Graph& g);
 
 // The only point of state change in Graph.
 class CommandChronicle {
@@ -176,27 +125,9 @@ class CommandChronicle {
     return res;
   }
 
-  CommandResult Undo(ravel::Graph& g) {
-    if (bookmark_ == 0) {
-      return std::unexpected(CommandError::NothingToUndo);
-    }
-    CommandResult res = ravel::app::Undo(chronicle_[bookmark_ - 1], g);
-    if (res) {
-      --bookmark_;
-    }
-    return res;
-  }
+  CommandResult Undo(ravel::Graph& g);
 
-  CommandResult Redo(ravel::Graph& g) {
-    if (bookmark_ >= chronicle_.size()) {
-      return std::unexpected(CommandError::NothingToRedo);
-    }
-    CommandResult res = ravel::app::Do(chronicle_[bookmark_], g);
-    if (res) {
-      ++bookmark_;
-    }
-    return res;
-  }
+  CommandResult Redo(ravel::Graph& g);
 
  private:
   std::vector<AnyCommand> chronicle_;

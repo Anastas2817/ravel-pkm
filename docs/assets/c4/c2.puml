@@ -21,19 +21,29 @@ package "Ravel" {
   rectangle "App\nединственный источник мутаций" as App #Tan
   rectangle "Core (C++23, без Qt)" as Core #LightSkyBlue
   rectangle "Storage (nlohmann/json)" as Storage #MistyRose
+  rectangle "CLI smoke (ravel-demo, без Qt)" as Cli #WhiteSmoke
 }
 
 rectangle "JSON-файлы" as Json <<внешняя система>> #MistyRose
 
 User --> UI : жесты пользователя
-UI --> App : действия (команды)
-App --> UI : read-модель (NodeView / RelationView)
-App --> Core : command-мутации
-Storage --> Core : знает GraphSnapshot
+UI --> App : вызовы Controller\n(команды и запросы read-модели)
+Cli --> App : проверка фасада Controller
+App --> Core : command-мутации и DTO
+Storage --> Core : только GraphSnapshot\n(graphsnapshot.hpp)
 App --> Storage : Open / Save / SaveAs (путь)
+UI ..> Core : только types.hpp\n(Shape / Arrow)
 Storage <--> Json
 
 legend bottom
+  Стрелки — зависимости/вызовы кода (App код UI не вызывает
+  и заголовков UI не включает: NodeView / RelationView
+  возвращаются синхронно в ответ на запрос UI).
+  Пунктир UI ..> Core — единственный прямой include
+  UI в Core (types.hpp: Shape / Arrow). Матрица
+  прямых include: docs/architecture.md §1.3,
+  проверка — tools/check_layers.py.
+
   Ответственности:
   Core — модель и алгоритмы над ней: хранение графа,
   инварианты, анализ структуры (циклы, хабы,

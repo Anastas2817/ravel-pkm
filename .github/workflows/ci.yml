@@ -118,9 +118,13 @@ jobs:
           cmake -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DRAVEL_BUILD_UI=ON
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: Build
         run: cmake --build build --target ravel ravel_ui_tests --parallel
+
+      - name: Check UI compile flags (no storage/include)
+        run: python3 tools/check_layers.py --check-ui-compile-db build/compile_commands.json
 
       - name: Test
         run: ctest --test-dir build -L ui --output-on-failure
@@ -146,18 +150,19 @@ jobs:
           $(find core storage app ui tests -name '*.hpp' -o -name '*.cpp')
 
   architecture:
-    name: architecture (ui не включает graph.hpp и algorithms.hpp напрямую)
+    name: architecture (матрица include-зависимостей слоёв)
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
 
-      # Инвариант 7 в машинном виде: ui зависит только от фасада app.
-      # Транзитивное включение (ui -> controller.hpp -> graph.hpp) разрешено —
-      # проверяется только прямое. Срабатывание на этапе 3 = сигнал
-      # расширить read-API Controller, а не ослабить проверку.
-      - name: Check ui/ direct includes
-        run: bash .github/scripts/check_ui_includes.sh
+      # Матрица прямых include (docs/architecture.md §1.3): ловит и "...", и
+      # <...>, относительные пути и макро-#include. Транзитивная видимость
+      # заголовков разрешена; include-пути проверяет и компилятор (CMake).
+      - name: Check layer include policy (+ script self-test)
+        run: |
+          python3 tools/check_layers.py --self-test
+          python3 tools/check_layers.py
 
   # Санитайзеры: ручное индексирование id − 1 по плотным векторам — ровно тот
   # код, где off-by-one читается как «работает» на отладочной куче и взрывается

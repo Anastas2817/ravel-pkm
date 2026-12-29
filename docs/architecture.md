@@ -70,6 +70,25 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 Историческая справка для защиты: классический MVC (Smalltalk-80) имел *активную* модель с подпиской view; отказ от Observer здесь (§2.3, R12) — не отступление от MVC, а выбор его пассивной разновидности (MVP/MVVM-родословная «view сама себя обновляет по запросу»), продиктованный наличием команды как естественной границы и однопоточной синхронной природой сценариев.
 
+### 1.3. Матрица разрешённых прямых зависимостей
+
+Правило касается **явных (прямых) `#include` проектных заголовков** между слоями и видимости include-каталогов в CMake. Транзитивное раскрытие заголовков разрешено: пока `controller.hpp` включает `command.hpp` (а тот — `graph.hpp`), типы ядра видны компилятору в `.cpp` слоя UI, но приватный `SessionState` контроллера это не открывает и доступа к `s_.g` не даёт (путь к физическому сокрытию `graph.hpp` — шаг 4 в [roadmap.md](roadmap.md)).
+
+| Модуль | Разрешённые прямые include проекта | CMake-линковка и видимость include-путей |
+|---|---|---|
+| `core/` | Только заголовки `core/` (и STL); никаких `app/`, `storage/`, `ui/`, Qt и nlohmann/json | `ravel_core` не ссылается на другие проектные цели |
+| `storage/` | Заголовки `storage/` + из `core/` **только `graphsnapshot.hpp`** (`GraphSnapshot`, `Position`, `NodeId` — чистые DTO без `graph.hpp`/`Graph`); `graph.hpp` и `controller.hpp` запрещены | `ravel_storage` линкуется с `ravel::core` и `nlohmann_json`; политика сужает разрешённую поверхность Core до `graphsnapshot.hpp` |
+| `app/` | Заголовки `app/`, `core/`, `storage/`; никаких Qt и `ui/` | `ravel_app` → `PUBLIC ravel::core` (публичные DTO контроллера используют `Position`, `Shape`, `Arrow`) и `PRIVATE ravel::storage` (`storage/include` **не** выдаётся потребителям `app`, линковка архива при статической сборке сохраняется) |
+| `ui/` | Заголовки `ui/`, из `app/` **только `controller.hpp`**, из `core/` **только `types.hpp`** (`Shape`, `Arrow` и их конвертеры); `command.hpp`, `storage.hpp`, `graph.hpp`, `algorithms.hpp` и др. явно запрещены | `ravel` линкуется только с `Qt6::Widgets` и `ravel::app`; `storage/include` на линии компиляции UI отсутствует (проверяется и компилятором, и по `compile_commands.json`), `core/include` приходит транзитивно из-за публичных DTO контроллера |
+| `cli/` | Свои заголовки + из `app/` только `controller.hpp` | `ravel-demo` линкуется только с `ravel::app` (headless smoke-фасад, без Qt) |
+| `tests/`, `fuzz/` | Любые проектные заголовки — интеграционные потребители слоёв | Явно линкуют проверяемые цели (`ravel_tests` → `app`/`core`/`storage`/`gtest`; `ravel_ui_tests` → UI-источники + `ravel::app`) |
+
+Особенности, зафиксированные при сверке с кодом и C4:
+
+- **`Position` приходит транзитивно, `types.hpp` — только стили.** `Position` объявлен в `graphsnapshot.hpp`, а не в `types.hpp`; в публичном `NodeView` он доступен через `controller.hpp`, поэтому UI не нужно (и нельзя) явно включать `graphsnapshot.hpp`. Прямой `#include "types.hpp"` нужен диалогам и DTO ради перечислений `Shape`/`Arrow`. Если позже захотеть сузить UI до одного `controller.hpp`, публичные DTO и стили выносятся в заголовок слоя App без зависимости от Core — это часть перспективы шага 4 (`roadmap.md`).
+- **Почему таблица и C4 согласованы.** На C2 стрелки описывают взаимодействие контейнеров, а не только направление `#include`: ранее показанная стрелка `App --> UI : read-модель` означала синхронный возврат `NodeView`/`RelationView` в ответ на вызов UI (§1 п. 2: «Model не пушит в View», §3: App «не вызывает код UI»), а не зависимость кода App от UI — в `c2.puml` поток приведён к одной стрелке `UI --> App` с уточнённой подписью, чтобы не читаться как обратная зависимость. На C2 также отражены реальная связь `UI → Core` только за `types.hpp` (пунктир `UI ..> Core`) и headless-контейнер `CLI smoke` (`cli/` → только `App`). Стрелки C3 (`Win --> Ctrl`, `Ctrl --> JsonS`, `Ctrl --> Algo`, `JsonS` → `Snapshot`) совпадают с матрицей; C4 показывает только классы Core и матрицу между модулями не затрагивает.
+- **Машинный контроль.** Скрипт `tools/check_layers.py` (job `architecture` в CI, без Qt и сборки) проверяет оба формата `"..."` и `<...>`, пути вида `../core/include/graph.hpp` (по имени файла), падает на `#include MACRO` и на одинаковых именах файлов-заголовков в разных папках и запускается с `--self-test`. Дополнительно в UI-джобе по `compile_commands.json` проверяется, что ни один `.cpp` из `ui/` не получает `-I` на `storage/include`, а удаление `ravel::core`/`ravel::storage` из линковки UI делает нарушение заметным уже при обычной сборке. Старый узкий `check_ui_includes.sh` удалён, чтобы не поддерживать две версии одной проверки.
+
 ## 2. Компоненты (C3)
 
 | Компонент | Слой | Назначение (одной фразой) | Статус |
@@ -130,9 +149,12 @@ ravel-pkm/
 │   ├── include/     # graph.hpp, ontology.hpp, types.hpp, graphsnapshot.hpp,
 │                    # domain_error.hpp, algorithms.hpp, allowed_cycles.hpp
 │   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp, allowed_cycles.cpp
-├── app/             # команды (command.hpp, header-only), CommandChronicle, Controller
+├── app/             # команды (объявления command.hpp, тела Do/Undo — command.cpp),
+│                    # CommandChronicle, Controller
 │   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
-│   └── src/         # controller.cpp
+│   └── src/         # command.cpp, controller.cpp
+├── cli/             # headless smoke-клиент фасада Controller (ravel-demo, без Qt)
+│   └── main.cpp
 ├── ui/              # Qt Widgets: MainWindow, CanvasView, сцена (NodeItem,
 │                    # RelationItem), Firefly, диалоги Add*/Open*
 │   ├── include/     # mainwindow.hpp, canvas_view.hpp, node_item.hpp,
@@ -144,14 +166,16 @@ ravel-pkm/
 │   └── src/         # storage.cpp
 ├── tests/           # GoogleTest: graph_test, algorithms_test, storage_test,
 │                    # app_tests (команды), controller_test, property_test,
-│                    # example_file_test
+│                    # example_file_test; ui_test (Qt Test, цель ravel_ui_tests)
 ├── fuzz/            # libFuzzer-таргет (опция RAVEL_BUILD_FUZZ, нужен Clang)
+├── tools/           # версионируемые скрипты: configure_tidy.bat, check_tidy_ui.bat,
+│                    # check_layers.py (архитектурная матрица §1.3 + self-test)
 ├── examples/        # example.ravel.json, spec.ravel.json — эталоны ручной проверки UI
 ├── docs/            # spec, architecture, tech_stack, roadmap, perspectives, research, c1_scope,
 │                    # implementation, metaphors, advisors; assets/ (в т.ч. C4)
 │   └── assets/c4/   # C1.png … C4.png — источник истины по архитектуре
 ├── .github/         # CI (матрица core без Qt, format, architecture, sanitizers,
-│                    # coverage, tidy, fuzz) + scripts/
+│                    # coverage, tidy, fuzz); скрипт architecture живёт в tools/
 ├── .clang-format / .clang-tidy / .editorconfig  # пины и конфиги инструментов
 └── CMakeLists.txt
 ```

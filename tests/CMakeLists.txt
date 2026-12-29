@@ -89,7 +89,7 @@ if(RAVEL_BUILD_UI AND TARGET ravel)
             "${CMAKE_SOURCE_DIR}/ui/include/relation_item.hpp")
         set_target_properties(ravel_ui_tests PROPERTIES AUTOMOC ON)
         target_include_directories(ravel_ui_tests PRIVATE "${CMAKE_SOURCE_DIR}/ui/include")
-        target_link_libraries(ravel_ui_tests PRIVATE Qt6::Test Qt6::Widgets ravel::app ravel::core)
+        target_link_libraries(ravel_ui_tests PRIVATE Qt6::Test Qt6::Widgets ravel::app)
 
         add_test(NAME ui COMMAND ravel_ui_tests)
         set_tests_properties(ui PROPERTIES

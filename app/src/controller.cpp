@@ -1,5 +1,8 @@
 #include "controller.hpp"
 
+#include "algorithms.hpp"
+#include "storage.hpp"
+
 #include <algorithm>
 #include <fstream>
 #include <ranges>

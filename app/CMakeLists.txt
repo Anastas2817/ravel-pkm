@@ -22,8 +22,10 @@ endif()
 
 add_library(ravel::app ALIAS ravel_app)
 
+# storage — PRIVATE: нужен только controller.cpp, потребителям app include-путь
+# к storage/include не выдаётся (линковка статического архива сохраняется).
 if(RAVEL_APP_SOURCES)
-    target_link_libraries(ravel_app PUBLIC ravel::core ravel::storage)
+    target_link_libraries(ravel_app PUBLIC ravel::core PRIVATE ravel::storage)
 else()
     target_link_libraries(ravel_app INTERFACE ravel::core ravel::storage)
 endif()
