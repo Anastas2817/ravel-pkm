@@ -4,6 +4,7 @@
 #include "graphsnapshot.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <istream>
 #include <ostream>
 #include <string>
@@ -17,18 +18,39 @@ struct FileDoc {
   std::vector<std::vector<RelationId>> allowed_cycles;
 };
 
+enum class StorageErrorCode : std::uint8_t {
+  NonObject,
+  UnknownKey,
+  NonArray,
+  WrongFieldType,
+  MissingKey,
+  InvalidFormatVersion,
+  RepeatedTypeName,
+  ParseError,
+  OutputFailed,
+  InvalidUTF8,
+  InputFailed,
+};
+
+struct StorageError {
+  StorageErrorCode code;
+  std::string context;
+};
+
+using LoadResult = std::expected<FileDoc, std::vector<StorageError>>;
+using SaveResult = std::expected<void, StorageError>;
+
 /// JSON reader/writer for FileDoc (format_version = 4).
 class JsonStorage {
  public:
   /// Serializes as 2-space-indented JSON (omits default description and size).
-  /// @throws std::runtime_error on stream failure or serialization error (e.g. invalid UTF-8).
-  static void Save(const FileDoc& f, std::ostream& out);
+  /// Returns SaveResult with OutputFailed or InvalidUTF8 on failure.
+  static SaveResult Save(const FileDoc& f, std::ostream& out);
 
   /// Validates JSON syntax, field types, format_version and known keys (incl. no legacy
   /// positions/next_id_*); cross-entity invariants are left to Graph::FromSnapshot.
-  /// @throws std::runtime_error on malformed JSON, unknown keys, repeated type names, stream
-  /// errors or wrong format_version.
-  static FileDoc Load(std::istream& in);
+  /// Collects validation errors across sections; fatal stream/parse errors return one error.
+  static LoadResult Load(std::istream& in);
 
   /// Current on-disk schema version.
   static constexpr std::uint64_t kFormatVersion = 4;

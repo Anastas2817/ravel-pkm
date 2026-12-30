@@ -105,8 +105,10 @@ void RoundTrip(const ravel::Graph& g) {
       << "FromSnapshot(ToSnapshot()) разошёлся с оригиналом";
 
   std::stringstream stream;
-  ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
-  const ravel::storage::FileDoc doc = ravel::storage::JsonStorage::Load(stream);
+  (void)ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, stream);
+  const auto loaded = ravel::storage::JsonStorage::Load(stream);
+  ASSERT_TRUE(loaded.has_value());
+  const ravel::storage::FileDoc& doc = *loaded;
   const ravel::Graph restored = ravel::Graph::FromSnapshot(doc.snapshot);
   EXPECT_TRUE(restored.ToSnapshot() == g.ToSnapshot()) << "round-trip разошёлся с оригиналом";
   EXPECT_TRUE(doc.allowed_cycles.empty());
@@ -415,7 +417,7 @@ void RunControllerFuzz(std::uint32_t seed) {
     ravel::Graph g;
     AddTypes(g);
     std::ofstream out(source, std::ios::binary);
-    ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
+    (void)ravel::storage::JsonStorage::Save({g.ToSnapshot(), {}}, out);
   }
 
   ravel::app::Controller c;
