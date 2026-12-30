@@ -33,7 +33,10 @@ using Adjacency = std::vector<std::vector<Arc>>;
 // lists (to, relation id) arcs of that type.
 std::map<std::string, Adjacency> BuildAdjacencyByType(const Graph& g) {
   std::map<std::string, Adjacency> by_type;
-  g.ForEachLiveRelation([&by_type](RelationId id, const Relation& rel) {
+  g.ForEachLiveRelation([&by_type, &g](RelationId id, const Relation& rel) {
+    if (g.ResolveRelation(rel.type).symmetric) {
+      return true;
+    }
     Adjacency& adj = by_type[rel.type];
     const NodeId needed = std::max(rel.from, rel.to) + 1;
     if (adj.size() < needed) {
