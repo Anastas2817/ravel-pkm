@@ -4,9 +4,23 @@
 #include "graph.hpp"
 #include "types.hpp"
 
+#include <cstdint>
+#include <expected>
+#include <string>
 #include <vector>
 
 namespace ravel {
+
+/// Failure category reported while restoring AllowedCycles from a snapshot.
+enum class AllowedCycleErrorCode : std::uint8_t { InvalidCycle, DuplicateCycle };
+
+/// One invalid or duplicate cycle mark; context identifies the position or starting edge id.
+struct AllowedCycleError {
+  AllowedCycleErrorCode code;
+  std::string context;
+};
+
+using AllowedCycleErrors = std::vector<AllowedCycleError>;
 
 /// User-marked cycle hints stored canonically: each cycle is rotated to start from
 /// its largest (newest) relation id (traversal direction kept), outer list sorted
@@ -18,11 +32,13 @@ class AllowedCycles {
 
   bool operator==(const AllowedCycles&) const noexcept = default;
 
-  /// @throws std::runtime_error if any cycle is empty, references a non-alive relation id,
-  /// is not a SIMPLE closed path of a single relation type (no repeated vertices or edge
-  /// ids), or duplicates another cycle (also as a cyclic shift). All marks are canonicalized
-  /// and sorted; Controller::Open maps the error to ControllerError::IoError.
-  [[nodiscard]] static AllowedCycles FromCycles(const Graph& g, CycleList cycles);
+  /// All marks are canonicalized and sorted; Controller::Open maps errors to
+  /// ControllerError::IoError.
+  /// @return Restored AllowedCycles on success, or AllowedCycleErrors for every cycle that is
+  /// empty, references a dead relation id, is not a SIMPLE closed single-type path, or duplicates
+  /// another cycle (also up to rotation). Invalid cycles are skipped; bad_alloc is not caught.
+  [[nodiscard]] static std::expected<AllowedCycles, AllowedCycleErrors> FromCycles(
+      const Graph& g, CycleList cycles);
 
   /// @throws DomainError if cycle is stale (IsStale) or not simple (IsSimple), or is already
   /// recorded (up to rotation). Appends in amortized O(1) when the new canonical cycle is

@@ -29,33 +29,44 @@ TEST(AllowedCyclesTest, FromCyclesValidationContract) {
   ravel::Graph g = MakeTriangleGraph();
   g.AddRelationType("rt2", "#445566", ravel::Arrow::dashed, false, false);
 
-  EXPECT_TRUE(AllowedCycles::FromCycles(g, {}).Cycles(g).empty());  // no marks is valid
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{99}}), std::runtime_error);
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{}}), std::runtime_error);      // empty inner
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0}}), std::runtime_error);     // 0->1 not loop
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{2, 0}}), std::runtime_error);  // broken
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0, 1, 99}}), std::runtime_error);
+  EXPECT_TRUE(AllowedCycles::FromCycles(g, {}).value().Cycles(g).empty());  // no marks is valid
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{99}}).has_value());
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{}}).has_value());      // empty inner
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{0}}).has_value());     // 0->1 not loop
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{2, 0}}).has_value());  // broken
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{0, 1, 99}}).has_value());
 
   // Duplicates are rejected: both exact and equal only up to cyclic shift.
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0, 1, 2}, {0, 1, 2}}), std::runtime_error);
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0, 1, 2}, {2, 0, 1}}), std::runtime_error);
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{1, 2, 0}, {0, 1, 2}}), std::runtime_error);
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{0, 1, 2}, {0, 1, 2}}).has_value());
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{0, 1, 2}, {2, 0, 1}}).has_value());
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{1, 2, 0}, {0, 1, 2}}).has_value());
 
   // All ids alive, but one relation changed type: no longer a single-type loop.
   (void)g.ChangeRelation(1, "rt2", "");
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {{0, 1, 2}}), std::runtime_error);
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {{0, 1, 2}}).has_value());
 
   // Soft-deleted (Restorable) relation is dead for HasRelation.
   ravel::Graph g2 = MakeTriangleGraph();
   g2.DeleteRelations({0});
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g2, {{0, 1, 2}}), std::runtime_error);
+  EXPECT_FALSE(AllowedCycles::FromCycles(g2, {{0, 1, 2}}).has_value());
+}
+
+TEST(AllowedCyclesTest, FromCyclesAccumulatesInvalidAndDuplicateMarks) {
+  const ravel::Graph g = MakeTriangleGraph();
+  // {{99}} and {{}} are invalid, while {0,1,2} repeated in two rotations forms one duplicate group.
+  const auto res = AllowedCycles::FromCycles(g, {{99}, {}, {0, 1, 2}, {2, 0, 1}});
+  ASSERT_FALSE(res.has_value());
+  ASSERT_EQ(res.error().size(), 3u);
+  EXPECT_EQ(res.error()[0].code, ravel::AllowedCycleErrorCode::InvalidCycle);
+  EXPECT_EQ(res.error()[1].code, ravel::AllowedCycleErrorCode::InvalidCycle);
+  EXPECT_EQ(res.error()[2].code, ravel::AllowedCycleErrorCode::DuplicateCycle);
 }
 
 TEST(AllowedCyclesTest, FromCyclesCanonicalizesAndSortsOuterList) {
   ravel::Graph g = MakeTriangleGraph();
   g.AddRelation(0, 0, "rt");  // id 3: self-loop on node 0, valid single-relation cycle
 
-  const auto marks = AllowedCycles::FromCycles(g, {{3}, {1, 2, 0}}).Cycles(g);
+  const auto marks = AllowedCycles::FromCycles(g, {{3}, {1, 2, 0}}).value().Cycles(g);
   EXPECT_EQ(marks, (AllowedCycles::CycleList{{2, 0, 1}, {3}}));
 }
 
@@ -203,7 +214,7 @@ TEST(AllowedCyclesTest, CyclesFiltersStaleOutputWithoutCleaningInternalState) {
 }
 
 // Non-simple closed walks (repeated vertex / repeated relation id) must be rejected
-// both by FromCycles (runtime_error) and Add (DomainError), leaving state unchanged.
+// both by FromCycles (expected error) and Add (DomainError), leaving state unchanged.
 TEST(AllowedCyclesTest, RejectsNonSimpleClosedWalks) {
   ravel::Graph g;
   g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
@@ -222,12 +233,12 @@ TEST(AllowedCyclesTest, RejectsNonSimpleClosedWalks) {
   // twice, so rotation-based canonicalization alone used to give two different keys.
   const std::vector<RelationId> w1{4, 0, 1, 4, 2, 3};
   const std::vector<RelationId> w2{4, 2, 3, 4, 0, 1};
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {w1}), std::runtime_error);
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {w1, w2}), std::runtime_error);
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {w1}).has_value());
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {w1, w2}).has_value());
 
   // Distinct relation ids, but start vertex A repeats: A->B->C->A->D->A.
   const std::vector<RelationId> eight{4, 0, 1, 5, 3};
-  EXPECT_THROW((void)AllowedCycles::FromCycles(g, {eight}), std::runtime_error);
+  EXPECT_FALSE(AllowedCycles::FromCycles(g, {eight}).has_value());
 
   AllowedCycles marks;
   marks.Add(g, {3, 5});  // simple 2-cycle D -> A -> D (canonical {5, 3})

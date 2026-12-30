@@ -73,26 +73,45 @@ AllowedCycles::CycleList AllowedCycles::Cycles(const Graph& g) const {
   return WithoutStale(g, cycles_);
 }
 
-AllowedCycles AllowedCycles::FromCycles(const Graph& g, CycleList cycles) {
+std::expected<AllowedCycles, AllowedCycleErrors> AllowedCycles::FromCycles(const Graph& g,
+                                                                           CycleList cycles) {
+  AllowedCycleErrors errors;
+  CycleList valid;
+  valid.reserve(cycles.size());
   for (std::size_t i = 0; i < cycles.size(); ++i) {
     if (IsStale(g, cycles[i]) || !IsSimple(g, cycles[i])) {
-      throw std::runtime_error(std::format(
-          "AllowedCycles::FromCycles: allowed_cycles[{}] is empty, has dead relation id, "
-          "or is not a simple closed path of one relation type",
-          i));
+      errors.push_back({AllowedCycleErrorCode::InvalidCycle,
+                        std::format("allowed_cycles[{}] is empty, has dead relation id, or is not "
+                                    "a simple closed path of one relation type",
+                                    i)});
+      continue;
     }
     CanonicalizeInPlace(cycles[i]);
+    valid.push_back(std::move(cycles[i]));
   }
-  std::ranges::sort(cycles);
-  // Canonicalization collapses cyclic shifts of one cycle, so adjacent duplicates after
+
+  std::ranges::sort(valid);
+  // Canonicalization collapses cyclic shifts of one cycle, so equal adjacent entries after
   // sorting catch both exact repeats and differently shifted copies of the same cycle.
-  if (const auto dup = std::ranges::adjacent_find(cycles); dup != cycles.end()) {
-    throw std::runtime_error(std::format(
-        "AllowedCycles::FromCycles: duplicate cycle (canonical form starts with relation id {})",
-        dup->front()));
+  // Report one DuplicateCycle error per group of equal cycles.
+  for (std::size_t i = 0; i < valid.size();) {
+    std::size_t end = i + 1;
+    while (end < valid.size() && valid[end] == valid[i]) {
+      ++end;
+    }
+    if (end - i > 1) {
+      errors.push_back({AllowedCycleErrorCode::DuplicateCycle,
+                        std::format("duplicate cycle (canonical form starts with relation id {})",
+                                    valid[i].front())});
+    }
+    i = end;
+  }
+
+  if (!errors.empty()) {
+    return std::unexpected(std::move(errors));
   }
   AllowedCycles result;
-  result.cycles_ = std::move(cycles);
+  result.cycles_ = std::move(valid);
   return result;
 }
 

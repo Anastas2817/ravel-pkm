@@ -29,7 +29,11 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
       return std::unexpected(ControllerError::DomainError);
     }
     next.g = std::move(*graph);
-    next.allowed_cycles = ravel::AllowedCycles::FromCycles(next.g, std::move(cur.allowed_cycles));
+    auto cycles = ravel::AllowedCycles::FromCycles(next.g, std::move(cur.allowed_cycles));
+    if (!cycles) {
+      return std::unexpected(ControllerError::IoError);
+    }
+    next.allowed_cycles = std::move(*cycles);
     next.chronicle = ravel::app::CommandChronicle{};
     next.file_path = p;
     next.saved_bookmark_ = 0;
