@@ -403,7 +403,7 @@ TEST(StorageLoad, UnknownNodeTypeShapeRemainsRaw) {
 
   const GraphSnapshot snapshot = JsonStorage::Load(ss)->snapshot;
   EXPECT_EQ(snapshot.ontology_node.at("nt").shape, "unknown");
-  EXPECT_THROW(Graph::FromSnapshot(snapshot), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(snapshot).has_value());
 }
 
 TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
@@ -421,7 +421,7 @@ TEST(StorageLoad, UnknownRelationTypeArrowRemainsRaw) {
 
   const GraphSnapshot snapshot = JsonStorage::Load(ss)->snapshot;
   EXPECT_EQ(snapshot.ontology_relation.at("rt").arrow, "unknown");
-  EXPECT_THROW(Graph::FromSnapshot(snapshot), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(snapshot).has_value());
 }
 
 TEST(StorageLoad, StrangeRelationType) {

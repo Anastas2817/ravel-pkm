@@ -525,9 +525,9 @@ TEST(GraphFromSnapshotAllocation, BadAllocDuringRebuildThrowsWithoutPartialResul
   ravel::Graph holder = MakeOntologyBase(1);
   ExpectStrongGuaranteeOnBadAlloc(
       [&holder] { return holder; },
-      [&](ravel::Graph&) { return ravel::Graph::FromSnapshot(snapshot).NodeSlotCount(); }, 2000,
-      10);
+      [&](ravel::Graph&) { return ravel::Graph::FromSnapshot(snapshot).value().NodeSlotCount(); },
+      2000, 10);
   // Full content round-trips and input snapshot is never modified by failed calls.
-  EXPECT_EQ(ravel::Graph::FromSnapshot(snapshot).ToSnapshot(), snapshot);
+  EXPECT_EQ(ravel::Graph::FromSnapshot(snapshot).value().ToSnapshot(), snapshot);
   EXPECT_EQ(source.ToSnapshot(), snapshot);
 }

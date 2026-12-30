@@ -295,7 +295,11 @@ void MainWindow::OnSceneDoubleClick(QPointF pos) {
     dlg.setWindowOpacity(0.9);
     dlg.setWindowTitle(tr("Новое понятие"));
     connect(&dlg, &AddNodeDialog::NodeTypeRequested, this, [&dlg, this] {
-      AddNodeTypeDialog type_dlg({"rect", "rounded_rect", "oval"}, &dlg);
+      QStringList shape_names;
+      for (const std::string& name : ShapeNames()) {
+        shape_names.push_back(QString::fromStdString(name));
+      }
+      AddNodeTypeDialog type_dlg(shape_names, &dlg);
       type_dlg.setWindowTitle(tr("Новый тип узла"));
       if (type_dlg.exec() != QDialog::Accepted) {
         return;

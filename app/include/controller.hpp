@@ -16,7 +16,13 @@
 
 namespace ravel::app {
 
-enum class ControllerError : std::uint8_t { NoPath, IoError, NothingToUndo, NothingToRedo };
+enum class ControllerError : std::uint8_t {
+  NoPath,
+  IoError,
+  NothingToUndo,
+  NothingToRedo,
+  DomainError
+};
 using ControllerResult = std::expected<void, ControllerError>;
 
 struct NodeView {  // DTO

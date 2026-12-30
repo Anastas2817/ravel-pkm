@@ -5,10 +5,30 @@
 #include "graphsnapshot.hpp"
 #include "types.hpp"
 
+#include <cstdint>
+#include <expected>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace ravel {
+
+/// Failure category reported while building an Ontology from a snapshot.
+enum class OntologyErrorCode : std::uint8_t {
+  NameAlreadyExists,
+  InvalidColor,
+  InvalidShape,
+  InvalidArrow,
+  VisuallyIdentical
+};
+
+/// One ontology validation failure; context holds the underlying diagnostic message.
+struct OntologyError {
+  OntologyErrorCode code;
+  std::string context;
+};
+
+using OntologyErrors = std::vector<OntologyError>;
 
 /// Visual attributes of a node type; color and frame_color are uppercase "#RRGGBB".
 struct NodeType {
@@ -46,13 +66,16 @@ class Ontology {
     return ontology_relation_;
   }
 
-  /// @throws std::runtime_error if any snapshot type is invalid (wraps DomainError).
-  [[nodiscard]] static Ontology FromSnapshot(const NodeTypeSnapshots& ontology_node,
-                                             const RelationTypeSnapshots& ontology_relation);
+  /// Builds an ontology or collects one error per invalid type (bad_alloc is not caught).
+  /// Invalid types are skipped, so later types are still validated.
+  [[nodiscard]] static std::expected<Ontology, OntologyErrors> FromSnapshot(
+      const NodeTypeSnapshots& ontology_node, const RelationTypeSnapshots& ontology_relation);
 
-  /// @throws DomainError if the name exists, a color is invalid, or shape is not a Shape value.
+  /// Delegate over InsertNodeType.
+  /// @throws DomainError if validation fails.
   void AddNodeType(std::string name, std::string color, Shape shape, std::string frame_color);
-  /// @throws DomainError if the name exists, color is invalid, or arrow is not an Arrow value.
+  /// Delegate over InsertRelationType.
+  /// @throws DomainError if validation fails.
   void AddRelationType(std::string name, std::string color, Arrow arrow, bool symmetric,
                        bool transitive);
   /// @return Copy of the node type.
@@ -85,6 +108,17 @@ class Ontology {
   }
 
  private:
+  /// Validates without mutating state; on success inserts the type.
+  /// @return Void on success, or collected OntologyErrors.
+  std::expected<void, OntologyErrors> InsertNodeType(std::string name, std::string color,
+                                                     Shape shape, std::string frame_color);
+  /// Validates without mutating state; on success inserts the type.
+  /// @return Void on success, or collected OntologyErrors.
+  std::expected<void, OntologyErrors> InsertRelationType(std::string name, std::string color,
+                                                         Arrow arrow, bool symmetric,
+                                                         bool transitive);
+  static std::string FormatOntologyErrors(const OntologyErrors& errors);
+
   NodeTypes ontology_node_;
   RelationTypes ontology_relation_;
 };

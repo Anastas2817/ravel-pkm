@@ -7,6 +7,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <map>
 #include <optional>
@@ -16,6 +17,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace ravel {
@@ -58,6 +60,33 @@ enum class LifeState : std::uint8_t {
   Restorable,  ///< Soft-deleted in this session.
   Alive        ///< Present in the graph.
 };
+
+enum class InsertErrorCode : uint8_t {
+  IdOutOfRange,
+  IdAlreadyInUse,
+  UnknownType,
+  InvalidSize,
+  InvalidPosition,
+  UnknownEndpoint,
+  DuplicateRelation
+};
+
+struct InsertError {
+  InsertErrorCode code;
+  std::string context;
+};
+
+using InsertErrors = std::vector<InsertError>;
+using InsertNodeResult = std::expected<NodeId, InsertErrors>;
+using InsertRelationResult = std::expected<RelationId, InsertErrors>;
+
+/// Typed alternative of an error collected by Graph::FromSnapshot.
+/// Use std::visit (or std::get_if) to read the underlying OntologyError or InsertError.
+using SnapshotError = std::variant<OntologyError, InsertError>;
+using SnapshotErrors = std::vector<SnapshotError>;
+
+class Graph;
+using FromSnapshotResult = std::expected<Graph, SnapshotErrors>;
 
 /// Owns the knowledge map and enforces its cross-entity invariants.
 class Graph {
@@ -118,10 +147,13 @@ class Graph {
   /// or the id limit is reached.
   NodeId AddNode(std::string title, std::string type, std::string description = "", double size = 1,
                  Position position = {0.0, 0.0}) {
-    const NodeId id = InsertNode(NodeSlotCount(), std::move(title), std::move(type),
-                                 std::move(description), size, position);
+    const InsertNodeResult result = InsertNode(NodeSlotCount(), std::move(title), std::move(type),
+                                               std::move(description), size, position);
+    if (!result) {
+      throw DomainError("Graph::AddNode: " + FormatInsertErrors(result.error()));
+    }
     CheckInvariants();
-    return id;
+    return result.value();
   }
   /// @return true if a node with this id is Alive.
   [[nodiscard]] bool HasNode(NodeId id) const noexcept;
@@ -133,10 +165,13 @@ class Graph {
   /// @throws DomainError if an endpoint is dead, type is unknown, the id limit is reached,
   /// or (from, to, type) duplicates a live relation (reversed endpoints count for symmetric types).
   RelationId AddRelation(NodeId from, NodeId to, std::string type, std::string description = "") {
-    const RelationId id =
+    const InsertRelationResult result =
         InsertRelation(RelationSlotCount(), from, to, std::move(type), std::move(description));
+    if (!result) {
+      throw DomainError("Graph::AddRelation: " + FormatInsertErrors(result.error()));
+    }
     CheckInvariants();
-    return id;
+    return result.value();
   }
   /// @return true if a relation with this id is Alive.
   [[nodiscard]] bool HasRelation(RelationId id) const noexcept;
@@ -211,8 +246,10 @@ class Graph {
     }
   }
 
-  /// @throws std::runtime_error if the snapshot violates graph or ontology invariants.
-  static Graph FromSnapshot(const GraphSnapshot& src);
+  /// Builds a graph from a snapshot; cross-entity invariants are checked by the insertions.
+  /// @return Populated Graph on success, or SnapshotErrors with all invalid nodes/relations.
+  ///         If ontology is invalid, returns its OntologyError items without node/relation checks.
+  static FromSnapshotResult FromSnapshot(const GraphSnapshot& src);
   /// @return Persistent snapshot of ontology and Alive entities (Restorable/Dead excluded).
   GraphSnapshot ToSnapshot() const;
 
@@ -220,21 +257,22 @@ class Graph {
   [[nodiscard]] bool SessionEqual(const Graph& other) const;
 
  private:
-  /// @return Inserted node id.
-  /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
-  /// type, or invalid size. Gaps below id become Dead placeholders via resize.
-  NodeId InsertNode(NodeId id, std::string title, std::string type, std::string description,
-                    double size, Position position);
-  /// @return Inserted relation id.
-  /// @throws DomainError with the failing id/type/invariant on limit, occupied slot, unknown
-  /// type, dead endpoint, or duplicate (from, to, type) (mirrors count for symmetric types).
-  /// Gaps become Dead placeholders.
-  RelationId InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
-                            std::string description);
+  /// Gaps below id become Dead placeholders via resize; nothing is mutated on failure.
+  /// @return Inserted node id, or InsertErrors on id limit, occupied slot, unknown type, invalid
+  /// size, or non-finite position.
+  InsertNodeResult InsertNode(NodeId id, std::string title, std::string type,
+                              std::string description, double size, Position position);
+  /// Nothing is mutated on failure.
+  /// @return Inserted relation id, or InsertErrors on id limit, occupied slot, unknown type, dead
+  /// endpoint, or duplicate (from, to, type) tuple (reversed endpoints count for symmetric types).
+  InsertRelationResult InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
+                                      std::string description);
   /// Non-throwing relation deletion after validation by Delete (asserts Alive ids).
   void EraseRelations(const std::set<RelationId>& unique_ids);
   /// Checks that all rel_ids are Restorable, endpoints live/listed, and no duplicate against
   /// live relations or within the batch (mirrors count for symmetric types).
+  static std::string FormatInsertErrors(const InsertErrors& errors);
+
   void ValidateRestoreRelations(const std::set<NodeId>& node_ids,
                                 const std::set<RelationId>& rel_ids) const;
   /// @return true if an Alive relation matches (from, to, type) and id != ignore_id; for

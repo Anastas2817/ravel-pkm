@@ -24,7 +24,11 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
 
   try {
     ravel::storage::FileDoc cur = std::move(*loaded);
-    next.g = ravel::Graph::FromSnapshot(cur.snapshot);
+    auto graph = ravel::Graph::FromSnapshot(cur.snapshot);
+    if (!graph) {
+      return std::unexpected(ControllerError::DomainError);
+    }
+    next.g = std::move(*graph);
     next.allowed_cycles = ravel::AllowedCycles::FromCycles(next.g, std::move(cur.allowed_cycles));
     next.chronicle = ravel::app::CommandChronicle{};
     next.file_path = p;

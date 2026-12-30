@@ -5,10 +5,17 @@
 
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace ravel {
+
+// Shared kernel: visual vocabulary shared by UI, controller, and core.
+// The set of shapes and arrows is driven mainly by UI presentation needs; keep
+// this header free of Qt/UI dependencies and extend the enum and mapping here.
 
 /// Node shape style.
 enum class Shape : std::uint8_t { oval, rect, rounded_rect };
@@ -28,8 +35,8 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
   }
 }
 
-/// @throws DomainError if the string is not a known shape name.
-[[nodiscard]] inline Shape ParseShape(const std::string& shape) {
+/// Non-throwing parse; returns std::nullopt for an unknown shape name.
+[[nodiscard]] inline std::optional<Shape> TryParseShape(std::string_view shape) noexcept {
   if (shape == "oval") {
     return Shape::oval;
   }
@@ -38,6 +45,20 @@ enum class Shape : std::uint8_t { oval, rect, rounded_rect };
   }
   if (shape == "rounded_rect") {
     return Shape::rounded_rect;
+  }
+  return std::nullopt;
+}
+
+/// Canonical list of shape names for UI selectors (kept in sync with Shape/ToString).
+[[nodiscard]] inline const std::vector<std::string>& ShapeNames() {
+  static const std::vector<std::string> names{"rect", "rounded_rect", "oval"};
+  return names;
+}
+
+/// @throws DomainError if the string is not a known shape name.
+[[nodiscard]] inline Shape ParseShape(const std::string& shape) {
+  if (const auto parsed = TryParseShape(shape)) {
+    return *parsed;
   }
   throw DomainError(std::format("ParseShape unknown shape '{}'", shape));
 }
@@ -60,8 +81,8 @@ enum class Arrow : std::uint8_t { dashed, dotted, solid };
   }
 }
 
-/// @throws DomainError if the string is not a known arrow name.
-[[nodiscard]] inline Arrow ParseArrow(const std::string& arrow) {
+/// Non-throwing parse; returns std::nullopt for an unknown arrow name.
+[[nodiscard]] inline std::optional<Arrow> TryParseArrow(std::string_view arrow) noexcept {
   if (arrow == "solid") {
     return Arrow::solid;
   }
@@ -70,6 +91,14 @@ enum class Arrow : std::uint8_t { dashed, dotted, solid };
   }
   if (arrow == "dotted") {
     return Arrow::dotted;
+  }
+  return std::nullopt;
+}
+
+/// @throws DomainError if the string is not a known arrow name.
+[[nodiscard]] inline Arrow ParseArrow(const std::string& arrow) {
+  if (const auto parsed = TryParseArrow(arrow)) {
+    return *parsed;
   }
   throw DomainError(std::format("ParseArrow unknown arrow '{}'", arrow));
 }

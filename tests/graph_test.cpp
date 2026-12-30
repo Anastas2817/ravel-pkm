@@ -6,7 +6,10 @@
 
 #include "allowed_cycles.hpp"
 
+#include <algorithm>
 #include <limits>
+#include <string>
+#include <variant>
 
 #include <gtest/gtest.h>
 
@@ -170,6 +173,23 @@ TEST(GraphMoveNode, NonFiniteCoordinatesLeavePositionUnchanged) {
   EXPECT_TRUE(g.SessionEqual(before));
 }
 
+TEST(OntologyFromSnapshot, AccumulatesInvalidTypesWithoutThrowing) {
+  const ravel::NodeTypeSnapshots nodes{
+      {"bad_shape", ravel::NodeTypeSnapshot{"#112233", "triangle", "#445566"}},
+      {"bad_color", ravel::NodeTypeSnapshot{"red", "rect", "#445566"}},
+  };
+  const ravel::RelationTypeSnapshots rels{
+      {"bad_arrow", ravel::RelationTypeSnapshot{"#112233", "curve", false, true}},
+      {"ok_arrow", ravel::RelationTypeSnapshot{"#112233", "solid", false, true}},
+  };
+  const auto res = ravel::Ontology::FromSnapshot(nodes, rels);
+  ASSERT_FALSE(res.has_value());
+  ASSERT_EQ(res.error().size(), 3u);
+  EXPECT_EQ(res.error()[0].code, ravel::OntologyErrorCode::InvalidColor);
+  EXPECT_EQ(res.error()[1].code, ravel::OntologyErrorCode::InvalidShape);
+  EXPECT_EQ(res.error()[2].code, ravel::OntologyErrorCode::InvalidArrow);
+}
+
 TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   GraphSnapshot src;
 
@@ -190,7 +210,7 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   EXPECT_EQ(g.NodeSlotCount(), 6);
   EXPECT_EQ(g.RelationSlotCount(), 4);
 
@@ -235,7 +255,7 @@ TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
 
 TEST(GraphFromSnapshot, EmptySnapshot) {
   GraphSnapshot src;
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   EXPECT_EQ(g.NodeSlotCount(), 0);
   EXPECT_EQ(g.RelationSlotCount(), 0);
   const std::map<std::string, NodeType> empty_node_type;
@@ -254,7 +274,7 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   const ravel::Position pos{3.0, 4.0};
   src.nodes.back().position = pos;
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   ASSERT_TRUE(g.HasNode(0));
   EXPECT_EQ(g.GetNode(0).title, "Нулевой");
   EXPECT_EQ(g.GetPosition(0), pos);
@@ -262,7 +282,7 @@ TEST(GraphFromSnapshot, NodeZeroRoundTrip) {
   const GraphSnapshot dest = g.ToSnapshot();
   EXPECT_EQ(g.NodeSlotCount(), 1);
   EXPECT_EQ(dest.nodes, src.nodes);
-  EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest)));
+  EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest).value()));
 }
 
 TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
@@ -272,7 +292,7 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   src.nodes.emplace_back(0, "Нулевой", "model");
   src.relations.emplace_back(0, 0, 0, "is_a");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   ASSERT_TRUE(g.HasRelation(0));
   EXPECT_EQ(g.GetRelation(0).from, 0);
   EXPECT_EQ(g.GetRelation(0).to, 0);
@@ -287,7 +307,7 @@ TEST(GraphFromSnapshot, RelationZeroRoundTrip) {
   const GraphSnapshot dest = g.ToSnapshot();
   EXPECT_EQ(g.RelationSlotCount(), 1);
   EXPECT_EQ(dest.relations, src.relations);
-  EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest)));
+  EXPECT_TRUE(g.SessionEqual(Graph::FromSnapshot(dest).value()));
 }
 
 TEST(GraphFromSnapshot, TypesOnlyEmptySnapshotRoundTrip) {
@@ -295,7 +315,7 @@ TEST(GraphFromSnapshot, TypesOnlyEmptySnapshotRoundTrip) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.ontology_relation.emplace("is_a", RelationTypeSnapshot("#000000", "solid", false, true));
 
-  const GraphSnapshot dest = Graph::FromSnapshot(src).ToSnapshot();
+  const GraphSnapshot dest = Graph::FromSnapshot(src).value().ToSnapshot();
   EXPECT_EQ(dest.ontology_node, src.ontology_node);
   EXPECT_EQ(dest.ontology_relation, src.ontology_relation);
   EXPECT_TRUE(dest.nodes.empty());
@@ -308,7 +328,7 @@ TEST(GraphFromSnapshot, HistoricalDeadSlotCannotBeRestored) {
   src.ontology_node.emplace("model", ravel::NodeTypeSnapshot("#000000", "rect", "#000000"));
   src.nodes.emplace_back(1, "Живой", "model");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   const Graph before = g;
 
   EXPECT_TRUE(g.HasNode(1));
@@ -324,7 +344,7 @@ TEST(GraphFromSnapshot, HistoricalDeadRelationSlotCannotBeRestored) {
   src.nodes.emplace_back(0, "Нулевой", "model");
   src.relations.emplace_back(1, 0, 0, "is_a");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   const Graph before = g;
 
   EXPECT_TRUE(g.HasRelation(1));
@@ -348,7 +368,7 @@ TEST(GraphFromSnapshot, NonPositiveNodeSize) {
   const double size = -4.0;
   src.nodes.emplace_back(kAliveNode2, "Гармонический ряд", "model", "1/n", size);
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, InvalidNodeType) {
@@ -370,7 +390,7 @@ TEST(GraphFromSnapshot, InvalidNodeType) {
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, InvalidRelationType) {
@@ -392,7 +412,7 @@ TEST(GraphFromSnapshot, InvalidRelationType) {
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_ecial_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, RelationToNonExistentTo) {
@@ -413,7 +433,7 @@ TEST(GraphFromSnapshot, RelationToNonExistentTo) {
   const NodeId kDead = 56;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kDead, "has_special_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, RelationToNonExistentFrom) {
@@ -435,7 +455,7 @@ TEST(GraphFromSnapshot, RelationToNonExistentFrom) {
 
   src.relations.emplace_back(kAliveRelation, kDead, kAliveNode2, "has_special_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, RepeatedIdNode) {
@@ -455,7 +475,7 @@ TEST(GraphFromSnapshot, RepeatedIdNode) {
   const RelationId kAliveRelation = 3;
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphFromSnapshot, RepeatedIdRelation) {
@@ -476,7 +496,7 @@ TEST(GraphFromSnapshot, RepeatedIdRelation) {
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode2, "has_special_case");
   src.relations.emplace_back(kAliveRelation, kAliveNode1, kAliveNode3, "has_special_case");
 
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphForEachLive, TryIterate) {
@@ -775,7 +795,7 @@ TEST(GraphFromSnapshot, UnsortedIdsSizeSlotsByMaxId) {
   src.nodes.emplace_back(3, "Телескопический ряд", "model");
   src.relations.emplace_back(1, 1, 3, "has_special_case");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   EXPECT_TRUE(g.HasNode(1) && g.HasNode(7) && g.HasNode(3));
   EXPECT_EQ(g.NodeSlotCount(), 8);
   EXPECT_EQ(g.RelationSlotCount(), 2);
@@ -797,7 +817,7 @@ TEST(GraphFromSnapshot, UnsortedOrderAccepted) {
   src.nodes.back().position = pos;
   src.relations.emplace_back(1, 1, 2, "has_special_case");
 
-  Graph g = Graph::FromSnapshot(src);
+  Graph g = Graph::FromSnapshot(src).value();
   EXPECT_TRUE(g.HasNode(1) && g.HasNode(2) && g.HasNode(3));
   EXPECT_EQ(g.GetNode(1).title, "Ряд Дирихле");
   EXPECT_EQ(g.GetNode(3).title, "Телескопический ряд");
@@ -886,10 +906,10 @@ TEST(GraphFromSnapshot, NonFinitePosition) {
   };
   constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
   constexpr double kInf = std::numeric_limits<double>::infinity();
-  EXPECT_THROW(Graph::FromSnapshot(make_src(kNan, 0.0)), std::runtime_error);
-  EXPECT_THROW(Graph::FromSnapshot(make_src(0.0, kNan)), std::runtime_error);
-  EXPECT_THROW(Graph::FromSnapshot(make_src(kInf, 0.0)), std::runtime_error);
-  EXPECT_THROW(Graph::FromSnapshot(make_src(0.0, -kInf)), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(make_src(kNan, 0.0)).has_value());
+  EXPECT_FALSE(Graph::FromSnapshot(make_src(0.0, kNan)).has_value());
+  EXPECT_FALSE(Graph::FromSnapshot(make_src(kInf, 0.0)).has_value());
+  EXPECT_FALSE(Graph::FromSnapshot(make_src(0.0, -kInf)).has_value());
 }
 
 TEST(GraphToSnapshot, PositionStoredInNodeSnapshot) {
@@ -1013,13 +1033,16 @@ GraphSnapshot SnapshotWithTypes() {
   return src;
 }
 
-void ExpectSnapshotError(const GraphSnapshot& src, const char* message) {
-  try {
-    (void)Graph::FromSnapshot(src);
-    FAIL() << "Graph::FromSnapshot unexpectedly accepted malformed input";
-  } catch (const std::runtime_error& e) {
-    EXPECT_STREQ(e.what(), message);
-  }
+void ExpectSnapshotError(const GraphSnapshot& src, const char* expected_context) {
+  const auto result = Graph::FromSnapshot(src);
+  ASSERT_FALSE(result.has_value());
+  ASSERT_FALSE(result.error().empty());
+  const bool found = std::ranges::any_of(result.error(), [&](const auto& err) {
+    const std::string& ctx =
+        std::visit([](const auto& e) -> const std::string& { return e.context; }, err);
+    return ctx.find(expected_context) != std::string::npos;
+  });
+  EXPECT_TRUE(found);
 }
 
 }  // namespace
@@ -1082,11 +1105,11 @@ TEST(GraphValidation, HexColorCaseCanonicalizedBeforeVisualComparison) {
   GraphSnapshot dup_src;
   dup_src.ontology_node.emplace("a", ravel::NodeTypeSnapshot{"#a1b2c3", "rect", "#d4e5f6"});
   dup_src.ontology_node.emplace("b", ravel::NodeTypeSnapshot{"#A1B2C3", "rect", "#D4E5F6"});
-  EXPECT_THROW((void)Graph::FromSnapshot(dup_src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(dup_src).has_value());
 
   GraphSnapshot ok_src;
   ok_src.ontology_relation.emplace("r", RelationTypeSnapshot{"#0a1b2c", "solid", false, true});
-  const Graph loaded = Graph::FromSnapshot(ok_src);
+  const Graph loaded = Graph::FromSnapshot(ok_src).value();
   EXPECT_EQ(loaded.ToSnapshot().ontology_relation.at("r").color, "#0A1B2C");
 }
 
@@ -1137,13 +1160,13 @@ TEST(GraphValidation, InvalidRelationTypeDefinitionsThrow) {
   EXPECT_TRUE(g.SessionEqual(before));
 }
 
-TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsThrow) {
+TEST(GraphFromSnapshot, InvalidRelationTypeDefinitionsRejected) {
   GraphSnapshot src;
   src.ontology_relation.emplace("rt", RelationTypeSnapshot{"invalid", "solid", false, true});
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 
   src.ontology_relation["rt"] = RelationTypeSnapshot{"#112233", "invalid", false, true};
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphValidation, InvalidNodeTypeDefinitionsThrow) {
@@ -1176,23 +1199,23 @@ TEST(Types, StringConversionRejectsUnknownEnumValues) {
   EXPECT_THROW((void)ravel::ToString(static_cast<ravel::Arrow>(255)), std::logic_error);
 }
 
-TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsThrow) {
+TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsRejected) {
   GraphSnapshot src;
   src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot{"invalid", "rect", "#445566"});
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 
   src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "rect", "invalid"};
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 
   src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "invalid", "#445566"};
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
-TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesThrow) {
+TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesRejected) {
   GraphSnapshot nodes_src;
   nodes_src.ontology_node.emplace("a", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"});
   nodes_src.ontology_node.emplace("b", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"});
-  EXPECT_THROW(Graph::FromSnapshot(nodes_src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(nodes_src).has_value());
 
   GraphSnapshot rel_src;
   rel_src.ontology_relation.emplace("r1",
@@ -1200,11 +1223,11 @@ TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesThrow) {
   // Same color/arrow/symmetric, differs only in transitive -> still visually identical.
   rel_src.ontology_relation.emplace("r2",
                                     ravel::RelationTypeSnapshot{"#112233", "solid", true, true});
-  EXPECT_THROW(Graph::FromSnapshot(rel_src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(rel_src).has_value());
 
   // Differing symmetric flag makes relation types visually distinct and loadable.
   rel_src.ontology_relation["r2"].symmetric = false;
-  EXPECT_NO_THROW(Graph::FromSnapshot(rel_src));
+  EXPECT_TRUE(Graph::FromSnapshot(rel_src).has_value());
 }
 
 TEST(GraphValidation, InvalidChangesLeaveEntitiesUnchanged) {
@@ -1259,15 +1282,13 @@ TEST(GraphFromSnapshot, EntityIdAtLimitRejectedWithoutAllocation) {
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(kMaxEntities, "n", "nt");
-    ExpectSnapshotError(src,
-                        "Graph::FromSnapshot: Graph::InsertNode id=1000000 exceeds limit 1000000");
+    ExpectSnapshotError(src, "id=1000000 exceeds limit 1000000");
   }
   {
     auto src = SnapshotWithTypes();
     src.nodes.emplace_back(0, "n", "nt");
     src.relations.emplace_back(kMaxEntities, 0, 0, "rt");
-    ExpectSnapshotError(
-        src, "Graph::FromSnapshot: Graph::InsertRelation id=1000000 exceeds limit 1000000");
+    ExpectSnapshotError(src, "id=1000000 exceeds limit 1000000");
   }
 }
 
@@ -1278,7 +1299,7 @@ TEST(GraphFromSnapshot, DuplicateEdgeTupleRejectedViaInsert) {
   src.nodes.emplace_back(1, "b", "nt");
   src.relations.emplace_back(0, 0, 1, "rt");
   src.relations.emplace_back(1, 0, 1, "rt");
-  EXPECT_THROW(Graph::FromSnapshot(src), std::runtime_error);
+  EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
 }
 
 TEST(GraphRelationUniqueness, ChangeRelationRejectsDuplicateAndAllowsSelf) {
@@ -1340,7 +1361,7 @@ TEST(GraphSymmetricUniqueness, AddRejectsMirrorButKeepsLoopAndPlainReverse) {
   g.AddRelation(b, a, "plain");
 
   // Round-trip снимка также сохраняет запрет на зеркальные дубли через FromSnapshot.
-  EXPECT_NO_THROW((void)Graph::FromSnapshot(g.ToSnapshot()));
+  EXPECT_TRUE(Graph::FromSnapshot(g.ToSnapshot()).has_value());
 }
 
 TEST(GraphSymmetricUniqueness, ChangeRejectsMirrorAndCrossTypeMirror) {

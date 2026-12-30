@@ -154,24 +154,33 @@ namespace {
 
 }  // namespace
 
-NodeId Graph::InsertNode(NodeId id, std::string title, std::string type, std::string description,
-                         double size, Position position) {
+InsertNodeResult Graph::InsertNode(NodeId id, std::string title, std::string type,
+                                   std::string description, double size, Position position) {
   // validate (all checks run before any state mutation)
+  std::vector<InsertError> errors;
   if (id >= kMaxEntities) {
-    throw DomainError(std::format("Graph::InsertNode id={} exceeds limit {}", id, kMaxEntities));
+    errors.push_back(
+        {InsertErrorCode::IdOutOfRange, std::format("id={} exceeds limit {}", id, kMaxEntities)});
   }
   if (id < nodes_.size() && node_states_[id] != LifeState::Dead) {
-    throw DomainError(std::format("Graph::InsertNode id={} slot already occupied", id));
+    errors.push_back(
+        {InsertErrorCode::IdAlreadyInUse, std::format("id={} slot already occupied", id)});
   }
   if (!ontology_.HasNodeType(type)) {
-    throw DomainError(std::format("Graph::InsertNode id={} unknown type '{}'", id, type));
+    errors.push_back(
+        {InsertErrorCode::UnknownType, std::format("id={} unknown type '{}'", id, type)});
   }
   if (!IsPositiveFinite(size)) {
-    throw DomainError(std::format("Graph::InsertNode id={} invalid size {}", id, size));
+    errors.push_back(
+        {InsertErrorCode::InvalidSize, std::format("id={} invalid size {}", id, size)});
   }
   if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
-    throw DomainError(std::format("Graph::InsertNode id={} non-finite position ({}, {})", id,
-                                  position.x, position.y));
+    errors.push_back(
+        {InsertErrorCode::InvalidPosition,
+         std::format("id={} non-finite position ({}, {})", id, position.x, position.y)});
+  }
+  if (!errors.empty()) {
+    return std::unexpected(std::move(errors));
   }
   // Reserve capacity for all node vectors upfront so resize below never allocates.
   ReserveNode(id + 1);
@@ -222,26 +231,32 @@ bool Graph::HasRelation(RelationId id) const noexcept {
   return id < relations_.size() && relation_states_[id] == LifeState::Alive;
 }
 
-RelationId Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
-                                 std::string description) {
+InsertRelationResult Graph::InsertRelation(RelationId id, NodeId from, NodeId to, std::string type,
+                                           std::string description) {
   // validate (all checks run before any state mutation)
+  std::vector<InsertError> errors;
   if (id >= kMaxEntities) {
-    throw DomainError(
-        std::format("Graph::InsertRelation id={} exceeds limit {}", id, kMaxEntities));
+    errors.push_back(
+        {InsertErrorCode::IdOutOfRange, std::format("id={} exceeds limit {}", id, kMaxEntities)});
   }
   if (id < relations_.size() && relation_states_[id] != LifeState::Dead) {
-    throw DomainError(std::format("Graph::InsertRelation id={} slot already occupied", id));
+    errors.push_back(
+        {InsertErrorCode::IdAlreadyInUse, std::format("id={} slot already occupied", id)});
   }
   if (!ontology_.HasRelationType(type)) {
-    throw DomainError(std::format("Graph::InsertRelation id={} unknown type '{}'", id, type));
+    errors.push_back(
+        {InsertErrorCode::UnknownType, std::format("id={} unknown type '{}'", id, type)});
   }
   if (!HasNode(from) || !HasNode(to)) {
-    throw DomainError(
-        std::format("Graph::InsertRelation id={} dead endpoint from={} to={}", id, from, to));
+    errors.push_back({InsertErrorCode::UnknownEndpoint,
+                      std::format("id={} dead endpoint from={} to={}", id, from, to)});
   }
   if (HasConflictingRelation(from, to, type, std::nullopt)) {
-    throw DomainError(std::format("Graph::InsertRelation id={} duplicate from={} to={} type='{}'",
-                                  id, from, to, type));
+    errors.push_back({InsertErrorCode::DuplicateRelation,
+                      std::format("id={} duplicate from={} to={} type='{}'", id, from, to, type)});
+  }
+  if (!errors.empty()) {
+    return std::unexpected(std::move(errors));
   }
   // Reserve node/relation/access capacity upfront so resize and push_back below never allocate.
   ReserveRelation(id + 1);
@@ -496,9 +511,24 @@ void Graph::Restore(const std::set<NodeId>& node_ids, const std::set<RelationId>
   CheckInvariants();
 }
 
-Graph Graph::FromSnapshot(const GraphSnapshot& src) {
+std::string Graph::FormatInsertErrors(const InsertErrors& errors) {
+  std::string out;
+  for (const InsertError& e : errors) {
+    if (!out.empty()) {
+      out += "; ";
+    }
+    out += e.context;
+  }
+  return out;
+}
+
+FromSnapshotResult Graph::FromSnapshot(const GraphSnapshot& src) {
   Graph g;
-  g.ontology_ = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
+  auto ontology = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
+  if (!ontology) {
+    return std::unexpected(SnapshotErrors(ontology.error().begin(), ontology.error().end()));
+  }
+  g.ontology_ = std::move(*ontology);
 
   // Reserve by the last id without sorting: Save/SaveAs writes ascending ids (so
   // back() is max), and an unsorted hand-edited snapshot simply falls back to
@@ -510,18 +540,26 @@ Graph Graph::FromSnapshot(const GraphSnapshot& src) {
     g.ReserveRelation(src.relations.back().id + 1);
   }
 
-  try {
-    // Nodes before relations so InsertRelation sees live endpoints; all graph
-    // invariants (types, ids, sizes, positions, duplicate edges) are enforced by Insert*.
-    for (const NodeSnapshot& node : src.nodes) {
-      g.InsertNode(node.id, node.title, node.type, node.description, node.size, node.position);
+  // Nodes before relations so InsertRelation sees live endpoints; all graph
+  // invariants (types, ids, sizes, positions, duplicate edges) are enforced by Insert*.
+  SnapshotErrors errors;
+  for (const NodeSnapshot& node : src.nodes) {
+    const InsertNodeResult result =
+        g.InsertNode(node.id, node.title, node.type, node.description, node.size, node.position);
+    if (!result) {
+      errors.insert(errors.end(), result.error().begin(), result.error().end());
     }
-    for (const RelationSnapshot& relation : src.relations) {
-      g.InsertRelation(relation.id, relation.from, relation.to, relation.type,
-                       relation.description);
+  }
+  for (const RelationSnapshot& relation : src.relations) {
+    const InsertRelationResult result = g.InsertRelation(relation.id, relation.from, relation.to,
+                                                         relation.type, relation.description);
+    if (!result) {
+      errors.insert(errors.end(), result.error().begin(), result.error().end());
     }
-  } catch (const DomainError& e) {
-    throw std::runtime_error(std::string("Graph::FromSnapshot: ") + e.what());
+  }
+
+  if (!errors.empty()) {
+    return std::unexpected(std::move(errors));
   }
 
   g.CheckInvariants();

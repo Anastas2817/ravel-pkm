@@ -100,7 +100,7 @@ void CheckInvariants(const ravel::Graph& g) {
 
 void RoundTrip(const ravel::Graph& g) {
   // In-memory FromSnapshot(ToSnapshot()) plus full JSON Save/Load/FromSnapshot.
-  const ravel::Graph rebuilt = ravel::Graph::FromSnapshot(g.ToSnapshot());
+  const ravel::Graph rebuilt = ravel::Graph::FromSnapshot(g.ToSnapshot()).value();
   EXPECT_TRUE(rebuilt.ToSnapshot() == g.ToSnapshot())
       << "FromSnapshot(ToSnapshot()) разошёлся с оригиналом";
 
@@ -109,7 +109,7 @@ void RoundTrip(const ravel::Graph& g) {
   const auto loaded = ravel::storage::JsonStorage::Load(stream);
   ASSERT_TRUE(loaded.has_value());
   const ravel::storage::FileDoc& doc = *loaded;
-  const ravel::Graph restored = ravel::Graph::FromSnapshot(doc.snapshot);
+  const ravel::Graph restored = ravel::Graph::FromSnapshot(doc.snapshot).value();
   EXPECT_TRUE(restored.ToSnapshot() == g.ToSnapshot()) << "round-trip разошёлся с оригиналом";
   EXPECT_TRUE(doc.allowed_cycles.empty());
 }
@@ -800,13 +800,13 @@ AdvisorStats RunAdvisorFuzz(std::uint32_t seed) {
   (void)CheckAdvisorOracles(g);
 
   // Snapshot reload drops soft-deleted slots and must preserve sparse-id hints.
-  const ravel::Graph sparse = ravel::Graph::FromSnapshot(g.ToSnapshot());
+  const ravel::Graph sparse = ravel::Graph::FromSnapshot(g.ToSnapshot()).value();
   (void)CheckAdvisorOracles(sparse);
 
   // Same relation IDs in a different snapshot insertion order are deterministic.
   ravel::GraphSnapshot reversed_snapshot = g.ToSnapshot();
   std::ranges::reverse(reversed_snapshot.relations);
-  const ravel::Graph reversed = ravel::Graph::FromSnapshot(reversed_snapshot);
+  const ravel::Graph reversed = ravel::Graph::FromSnapshot(reversed_snapshot).value();
   EXPECT_EQ(ravel::FindCycleHints(g), ravel::FindCycleHints(reversed));
 
   // Extra relations of a symmetric type cannot change cycle hints.
