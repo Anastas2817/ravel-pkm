@@ -334,6 +334,13 @@ jobs:
           cp examples/*.ravel.json fuzz-corpus/
           ./build/bin/ravel_storage_fuzz fuzz-corpus -max_total_time=120 -print_final_stats=1
 
+      # Структурный фаззинг операций над графом; отдельный корпус, чтобы
+      # бинарные последовательности операций не смешивались с JSON-снимками.
+      - name: Graph ops fuzz (120 s)
+        run: |
+          mkdir -p fuzz-graph-corpus
+          ./build/bin/ravel_graph_ops_fuzz fuzz-graph-corpus -max_total_time=120 -print_final_stats=1
+
       # Краш-артефакты (crash-*, корпус с находкой) — только при падении.
       - name: Upload artifacts
         if: failure()
@@ -342,5 +349,6 @@ jobs:
           name: fuzz-artifacts
           path: |
             fuzz-corpus
+            fuzz-graph-corpus
             crash-*
 

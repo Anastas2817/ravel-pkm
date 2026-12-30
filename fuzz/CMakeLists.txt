@@ -19,8 +19,20 @@ target_link_libraries(ravel_storage_fuzz PRIVATE
 target_compile_options(ravel_storage_fuzz PRIVATE -fsanitize=fuzzer)
 target_link_options(ravel_storage_fuzz PRIVATE -fsanitize=fuzzer)
 
+# Структурный таргет жизненного цикла графа: случайные доменные операции
+# (Add/Change/Move/Delete/Restore) с проверкой внутренних CheckInvariants.
+add_executable(ravel_graph_ops_fuzz graph_ops_fuzz.cpp)
+target_link_libraries(ravel_graph_ops_fuzz PRIVATE ravel::core)
+target_compile_options(ravel_graph_ops_fuzz PRIVATE -fsanitize=fuzzer)
+target_link_options(ravel_graph_ops_fuzz PRIVATE -fsanitize=fuzzer)
+
 # Coverage-guided фаззинг работает только при инструментации самих библиотек,
 # а не одной обёртки: fuzzer-no-link включает -fsanitize-coverage без линковки
 # рантайма libFuzzer (она линкуется один раз в исполняемый файл флагом выше).
-target_compile_options(ravel_core PRIVATE -fsanitize=fuzzer-no-link)
-target_compile_options(ravel_storage PRIVATE -fsanitize=fuzzer-no-link)
+# -UNDEBUG: fuzz-job собирается в RelWithDebInfo, а иначе NDEBUG отключает
+# CheckInvariants()/assert в Graph. Флаг задаём всем потребителям graph.hpp
+# одинаково, чтобы inline-определение CheckInvariants не расходилось между TU.
+target_compile_options(ravel_core PRIVATE -fsanitize=fuzzer-no-link -UNDEBUG)
+target_compile_options(ravel_storage PRIVATE -fsanitize=fuzzer-no-link -UNDEBUG)
+target_compile_options(ravel_storage_fuzz PRIVATE -UNDEBUG)
+target_compile_options(ravel_graph_ops_fuzz PRIVATE -UNDEBUG)

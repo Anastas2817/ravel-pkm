@@ -4,7 +4,10 @@
 #include <cstddef>
 #include <cstdlib>
 #include <new>
+#include <optional>
 #include <set>
+#include <type_traits>
+#include <vector>
 #ifdef _MSC_VER
 #include <malloc.h>
 #endif
@@ -330,4 +333,201 @@ TEST(AllowedCyclesAllocation, BadAllocInFilterHintsLeavesMarksUnchanged) {
     EXPECT_TRUE(marks == before) << "FilterHints mutated marks at fail_at=" << fail_at;
   }
   EXPECT_GT(injected, 5U);
+}
+
+namespace {
+
+// Sweeps allocation indices until op completes under an armed failure. The op lambda
+// must perform ONLY the domain call (no snapshot serialization afterwards): all
+// ToSnapshot() comparisons and the clean retry run after FailAllocScope disarms.
+template <typename MakeGraph, typename Op>
+void ExpectStrongGuaranteeOnBadAlloc(MakeGraph&& make_graph, Op&& op,
+                                     std::ptrdiff_t max_index = 500, std::size_t min_injected = 1) {
+  using Result = std::invoke_result_t<Op, ravel::Graph&>;
+  static_assert(!std::is_void_v<Result>);
+
+  ravel::Graph clean_graph = make_graph();
+  const Result clean_result = op(clean_graph);
+  const ravel::GraphSnapshot clean_snapshot = clean_graph.ToSnapshot();
+
+  std::size_t injected = 0;
+  for (std::ptrdiff_t fail_at = 0; fail_at < max_index; ++fail_at) {
+    ravel::Graph g = make_graph();
+    const ravel::Graph before = g;
+    const ravel::GraphSnapshot snapshot_before = g.ToSnapshot();
+
+    // Pre-construct result and use move-assignment (noexcept pointer swap on MSVC/libstdc++):
+    // optional::emplace would invoke std::set's move CONSTRUCTOR, which allocates a fresh
+    // head sentinel AFTER op(g) already mutated the graph and commits.
+    Result result{};
+    bool completed = false;
+    bool caught = false;
+    {
+      const FailAllocScope scope(fail_at);
+      try {
+        result = op(g);
+        completed = true;
+      } catch (const std::bad_alloc&) {
+        caught = true;
+      }
+    }
+
+    if (completed) {
+      EXPECT_EQ(result, clean_result);
+      EXPECT_EQ(g.ToSnapshot(), clean_snapshot);
+      break;
+    }
+    ASSERT_TRUE(caught) << "expected std::bad_alloc at fail_at=" << fail_at;
+    ++injected;
+    EXPECT_TRUE(g.SessionEqual(before)) << "SessionEqual changed at fail_at=" << fail_at;
+    EXPECT_EQ(g.ToSnapshot(), snapshot_before) << "ToSnapshot changed at fail_at=" << fail_at;
+
+    const Result retry_result = op(g);
+    EXPECT_EQ(retry_result, clean_result) << "clean retry diverged at fail_at=" << fail_at;
+    EXPECT_EQ(g.ToSnapshot(), clean_snapshot)
+        << "clean retry snapshot diverged at fail_at=" << fail_at;
+  }
+  EXPECT_GE(injected, min_injected);
+}
+
+ravel::Graph MakeOntologyBase(int node_count) {
+  ravel::Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddNodeType("nt2", "#556677", ravel::Shape::oval, "#8899aa");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  g.AddRelationType("rt2", "#556677", ravel::Arrow::dashed, true, false);
+  for (int i = 0; i < node_count; ++i) {
+    g.AddNode("node", "nt");
+  }
+  return g;
+}
+
+}  // namespace
+
+TEST(GraphAddNodeAllocation, BadAllocDuringReserveAndInsertLeavesGraphUnchanged) {
+  // node_count=1 keeps spare vector capacity; node_count=4 forces ReserveNode growth.
+  for (const int node_count : {1, 4}) {
+    const ravel::Graph base = MakeOntologyBase(node_count);
+    const std::string long_title(80, 't');
+    const std::string long_desc(90, 'd');
+    ExpectStrongGuaranteeOnBadAlloc(
+        [&base] { return base; },
+        [&](ravel::Graph& g) { return g.AddNode(long_title, "nt2", long_desc, 2.5, {7.0, -3.0}); },
+        100, 3);
+  }
+}
+
+TEST(GraphAddRelationAllocation, BadAllocInReserveRelationAndReserveAccessIsAtomic) {
+  struct Case {
+    ravel::Graph base;
+    ravel::NodeId from;
+    ravel::NodeId to;
+  };
+  std::vector<Case> cases;
+
+  // Fresh endpoints without access_ keys: commit inserts new map nodes.
+  cases.push_back({MakeOntologyBase(6), 4, 5});
+
+  // Full access_[0] vector and full relations_ capacity force copy+reserve in ReserveAccess.
+  {
+    ravel::Graph base = MakeOntologyBase(8);
+    for (ravel::NodeId to = 1; to <= 4; ++to) {
+      (void)base.AddRelation(0, to, "rt");
+    }
+    cases.push_back({base, 0, 5});
+  }
+
+  // Self-loop skips the second prepare/commit path.
+  cases.push_back({MakeOntologyBase(6), 2, 2});
+
+  for (const Case& c : cases) {
+    const std::string desc(80, 'x');
+    ExpectStrongGuaranteeOnBadAlloc(
+        [&c] { return c.base; },
+        [&](ravel::Graph& g) { return g.AddRelation(c.from, c.to, "rt", desc); }, 200, 2);
+  }
+}
+
+TEST(GraphDeleteAllocation, BadAllocDuringCascadeBuildLeavesGraphUnchanged) {
+  ravel::Graph base = MakeOntologyBase(8);
+  (void)base.AddRelation(0, 1, "rt");
+  (void)base.AddRelation(0, 2, "rt");
+  (void)base.AddRelation(1, 2, "rt");
+  (void)base.AddRelation(2, 3, "rt2");
+  (void)base.AddRelation(3, 0, "rt");
+  (void)base.AddRelation(0, 0, "rt");
+  (void)base.AddRelation(4, 5, "rt");
+  (void)base.AddRelation(5, 4, "rt2");
+  (void)base.AddRelation(6, 7, "rt");
+
+  // Mixed node cascade + explicit relation not incident to deleted nodes.
+  ExpectStrongGuaranteeOnBadAlloc([&base] { return base; },
+                                  [](ravel::Graph& g) { return g.Delete({0, 4}, {8}); }, 500, 3);
+
+  // Relations-only deletion exercises pure set result construction.
+  ExpectStrongGuaranteeOnBadAlloc(
+      [&base] { return base; }, [](ravel::Graph& g) { return g.Delete({}, {0, 1, 3, 8}); }, 500, 3);
+}
+
+TEST(GraphChangeAllocation, BadAllocInStringReassignmentLeavesEntityUnchanged) {
+  const ravel::Graph base_with_rel = [] {
+    ravel::Graph g = MakeOntologyBase(3);
+    (void)g.AddRelation(0, 1, "rt", "initial description value");
+    return g;
+  }();
+  const std::string long_title(90, 'n');
+  const std::string long_desc(100, 'd');
+
+  ExpectStrongGuaranteeOnBadAlloc(
+      [&base_with_rel] { return base_with_rel; },
+      [&](ravel::Graph& g) { return g.ChangeNode(0, long_title, "nt2", long_desc, 4.5); }, 100, 1);
+
+  ExpectStrongGuaranteeOnBadAlloc(
+      [&base_with_rel] { return base_with_rel; },
+      [&](ravel::Graph& g) { return g.ChangeRelation(0, "rt2", long_desc); }, 100, 1);
+}
+
+TEST(GraphOntologyAllocation, BadAllocInAddTypeLeavesOntologyUnchanged) {
+  const ravel::Graph base = MakeOntologyBase(2);
+  const std::string color = "#a1b2c3";
+  const std::string frame = "#d4e5f6";
+  const std::string node_name = "fresh_node_type";
+  const std::string rel_name = "fresh_relation_type";
+
+  ExpectStrongGuaranteeOnBadAlloc([&base] { return base; },
+                                  [&](ravel::Graph& g) {
+                                    g.AddNodeType(node_name, color, ravel::Shape::rounded_rect,
+                                                  frame);
+                                    return 0;
+                                  },
+                                  100, 1);
+
+  ExpectStrongGuaranteeOnBadAlloc([&base] { return base; },
+                                  [&](ravel::Graph& g) {
+                                    g.AddRelationType(rel_name, color, ravel::Arrow::dotted, true,
+                                                      true);
+                                    return 0;
+                                  },
+                                  100, 1);
+}
+
+TEST(GraphFromSnapshotAllocation, BadAllocDuringRebuildThrowsWithoutPartialResult) {
+  ravel::Graph source = MakeOntologyBase(8);
+  (void)source.AddRelation(0, 1, "rt", "edge description one");
+  (void)source.AddRelation(2, 4, "rt2", "edge description two");
+  (void)source.AddRelation(5, 6, "rt");
+  // Leave holes in node and relation slot sequences and dead endpoints behind.
+  (void)source.Delete({3}, {});
+  (void)source.DeleteRelations({0});
+  (void)source.AddRelation(6, 7, "rt", "tail edge with a long description string");
+  const ravel::GraphSnapshot snapshot = source.ToSnapshot();
+
+  ravel::Graph holder = MakeOntologyBase(1);
+  ExpectStrongGuaranteeOnBadAlloc(
+      [&holder] { return holder; },
+      [&](ravel::Graph&) { return ravel::Graph::FromSnapshot(snapshot).NodeSlotCount(); }, 2000,
+      10);
+  // Full content round-trips and input snapshot is never modified by failed calls.
+  EXPECT_EQ(ravel::Graph::FromSnapshot(snapshot).ToSnapshot(), snapshot);
+  EXPECT_EQ(source.ToSnapshot(), snapshot);
 }
