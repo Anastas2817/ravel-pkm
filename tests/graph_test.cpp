@@ -1775,3 +1775,103 @@ TEST(CoreDtoEquality, FieldByFieldComparisonsCoverShortCircuitBranches) {
   ac_b.Add(cycle_g, {3});
   EXPECT_FALSE(ac_a == ac_b);
 }
+
+TEST(OntologyValidation, OutOfRangeEnumValuesAndMultiErrorJoin) {
+  ravel::Ontology ont;
+  ont.AddNodeType("ok_nt", "#112233", ravel::Shape::rect, "#445566");
+  ont.AddRelationType("ok_rt", "#112233", ravel::Arrow::solid, false, false);
+
+  // Out-of-range Shape/Arrow reach ToString inside Insert*Type, whose logic_error catch
+  // builds InvalidShape/InvalidArrow; invalid colors add sibling errors so
+  // FormatOntologyErrors joins them with "; " and skips the visual-twin lookup.
+  try {
+    ont.AddNodeType("bad_shape", "red", static_cast<ravel::Shape>(999), "blue");
+    FAIL() << "expected DomainError for out-of-range shape";
+  } catch (const ravel::DomainError& e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find("invalid shape value "), std::string::npos) << msg;
+    EXPECT_NE(msg.find("invalid color"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("; "), std::string::npos) << msg;
+  }
+  EXPECT_FALSE(ont.HasNodeType("bad_shape"));
+
+  try {
+    ont.AddRelationType("bad_arrow", "red", static_cast<ravel::Arrow>(999), false, false);
+    FAIL() << "expected DomainError for out-of-range arrow";
+  } catch (const ravel::DomainError& e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find("invalid arrow value "), std::string::npos) << msg;
+    EXPECT_NE(msg.find("invalid color"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("; "), std::string::npos) << msg;
+  }
+  EXPECT_FALSE(ont.HasRelationType("bad_arrow"));
+
+  // Single-error DomainErrors and separate boolean combinations of (color_ok, frame_ok)
+  // against a non-empty shape/arrow name.
+  EXPECT_THROW(ont.AddNodeType("bad_c", "red", ravel::Shape::oval, "#445566"), ravel::DomainError);
+  EXPECT_THROW(ont.AddNodeType("bad_f", "#112233", ravel::Shape::oval, "red"), ravel::DomainError);
+  EXPECT_THROW(ont.AddRelationType("bad_rc", "red", ravel::Arrow::dashed, false, false),
+               ravel::DomainError);
+  EXPECT_FALSE(ont.HasNodeType("bad_c"));
+  EXPECT_FALSE(ont.HasNodeType("bad_f"));
+  EXPECT_FALSE(ont.HasRelationType("bad_rc"));
+  EXPECT_EQ(ont.ontology_node().size(), 1u);
+  EXPECT_EQ(ont.ontology_relation().size(), 1u);
+}
+
+TEST(GraphValidation, MultiErrorInsertFormatsContextsAndLeavesStateUnchanged) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  g.AddNode("n0", "nt");
+  g.AddNode("n1", "nt");
+  g.AddRelation(0, 1, "rt");
+  const Graph before = g;
+
+  const double kNaN = std::numeric_limits<double>::quiet_NaN();
+  const double kInf = std::numeric_limits<double>::infinity();
+
+  try {
+    g.AddNode("t", "missing_type", "", -2.0, {kNaN, kInf});
+    FAIL() << "expected DomainError for multi-invalid AddNode";
+  } catch (const ravel::DomainError& e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find("unknown type"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("invalid size"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("non-finite position"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("; "), std::string::npos) << msg;
+  }
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  try {
+    g.AddRelation(99, 98, "missing_rel", "");
+    FAIL() << "expected DomainError for multi-invalid AddRelation";
+  } catch (const ravel::DomainError& e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find("unknown type"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("dead endpoint"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("; "), std::string::npos) << msg;
+  }
+  EXPECT_TRUE(g.SessionEqual(before));
+
+  EXPECT_EQ(g.NodeSlotCount(), 2u);
+  EXPECT_EQ(g.RelationSlotCount(), 1u);
+}
+
+TEST(GraphSnapshot, ToSnapshotSkipsTrailingNonAliveSlots) {
+  Graph g;
+  g.AddNodeType("nt", "#112233", ravel::Shape::rect, "#445566");
+  g.AddRelationType("rt", "#112233", ravel::Arrow::solid, false, false);
+  for (int i = 0; i < 3; ++i) {
+    g.AddNode("n", "nt");
+  }
+  for (NodeId to = 1; to <= 2; ++to) {
+    g.AddRelation(0, to, "rt");
+  }
+  g.DeleteRelations({1});
+  g.DeleteNodes({2});
+
+  const GraphSnapshot snap = g.ToSnapshot();
+  EXPECT_EQ(snap.nodes.size(), 2u);
+  EXPECT_EQ(snap.relations.size(), 1u);
+}
