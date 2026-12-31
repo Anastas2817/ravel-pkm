@@ -113,9 +113,9 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 Отдельного модуля `validation` нет: доменные инварианты узлов и рёбер снимка проверяются непосредственно в приватных `Graph::InsertNode`/`InsertRelation` (`DomainError`), которые вызывает `FromSnapshot` (оборачивая `DomainError` в `std::runtime_error`); проверки определений типов и цветов — для `ontology.cpp`, а `DomainError` вынесен в самодостаточный `domain_error.hpp`. Схема JSON и версия (`format_version = 4`), неизвестные ключи и повторы имён типов проверяются в `JsonStorage::Load` с `std::runtime_error` (ADR-005). Внутренние `Node` и `Relation` объявлены в `graph.hpp`, а `Position` и все `*Snapshot`/`GraphSnapshot` — в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
 
-### 2.2. JsonStorage без интерфейса IStorage
+### 2.2. JsonStorage над потоками и порт IDocumentStore над путями
 
-Сериализация работает с потоками, а не путями — кто открывает файл, решает слой App. Отдельный интерфейс `IStorage` не введён: граница тестируется round-trip через потоки в памяти, второй реализации нет (преждевременная абстракция). Полный разбор — [implementation.md](implementation.md) R10.
+Сериализация работает с потоками, а не путями: `JsonStorage` переводит `FileDoc` ↔ поток и не знает ни про файловую систему, ни про сессию. На уровне App файловый путь, атомарная публикация (`.tmp` + `rename`) и чтение по пути вынесены в узкий порт `ravel::app::IDocumentStore` (`Load`, `SaveAtomic`) и его реализацию `JsonFileDocumentStore`. Это не отменяет отказ от `IStorage` внутри Storage, а разводит границы: формат — Storage, пути и хранение сессии — App, за что `Controller` получает владение `std::unique_ptr<IDocumentStore>` (по умолчанию файловый адаптер, в тестах — ручной Fake). Полный разбор — [implementation.md](implementation.md) R10 и R15.
 
 ### 2.3. Отклонённый Observer: Graph никого не оповещает
 
@@ -123,7 +123,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 ### 2.4. Что намеренно НЕ сделано абстракцией
 
-- **`IStorage`** — см. §2.2: граница уже проверяема тестами, второй реализации нет.
+- **`IStorage` (внутри Storage)** — не нужен: `JsonStorage` остаётся работой с потоками. На уровне путей и жизненного цикла документа в App введён порт `IDocumentStore` (см. §2.2).
 - **`GraphSource`** — см. §2.1: отложено до появления второго полного формата.
 - **Онтология лент** — конкретная конфигурация, а не стратегия: второй реализации нет и не предвидится.
 - **Команды не сериализуются** — живут только в летописи команд (`CommandChronicle`); логирование операций — из перспектив.
@@ -297,11 +297,10 @@ ravel-pkm/
       (один контроллер, headless-тесты `controller_test.cpp` покрывают слой
       без UI). При появлении второго сценария (CLI, скрипты) — ввести
       интерфейс (например, `ISessionCommands`) и инжектировать.
-- [ ] **App зависит от конкретного `JsonStorage` (поле в `Controller`).**
-      ⚠️ Хорошая новость: API уже опосредован потоками (`istream`/`ostream`),
-      так что замена на другой формат — это замена одного поля. При
-      добавлении формата: заменить поле на абстракцию сохранения, не
-      разрастая `switch`'ами по формату внутри `Controller`.
+- [x] **App владеет путями и портом хранения, а не потоками `JsonStorage`.**
+      Решено 2026-12-31: в `Controller` — `std::unique_ptr<IDocumentStore>`,
+      работа с файлом (открытие, `.tmp`, закрытие, `rename`) — в реализации
+      `JsonFileDocumentStore`; `JsonStorage` остаётся сериализатором потоков.
 
 ### Мета-правило чек-листа
 

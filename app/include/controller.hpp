@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -57,14 +58,24 @@ struct RelationView {
   bool symmetric;
 };
 
+class IDocumentStore;
+
 class Controller {
  public:
+  Controller();
+  explicit Controller(std::unique_ptr<IDocumentStore> store);
+  Controller(const Controller&) = delete;
+  Controller& operator=(const Controller&) = delete;
+  Controller(Controller&&) noexcept;
+  Controller& operator=(Controller&&) noexcept;
+  ~Controller();
+
+  /// Builds a fresh session from @p p; replaces current state only on full success.
   ControllerResult Open(const std::filesystem::path& p);
+  /// Saves to the session path via SaveAs; returns NoPath when no path is set.
   ControllerResult Save();
-  // By value on purpose: Save() passes s_.file_path.value(), and a reference
-  // parameter would alias into s_ — `s_.file_path = p` at the end would then
-  // copy from the value just destroyed (optional destroys before copying),
-  // leaving a {nullptr, non-zero} wstring that trips the debug heap at close.
+  /// Publishes via store_ and on success sets file_path and saved_bookmark.
+  /// By value to avoid aliasing s_.file_path on assignment (Save() passes s_.file_path.value()).
   ControllerResult SaveAs(std::filesystem::path p);
 
   CommandResult AddNode(std::string title, std::string type, std::string description = "",
@@ -101,10 +112,10 @@ class Controller {
     ravel::app::CommandChronicle chronicle;
     std::optional<std::filesystem::path> file_path = std::nullopt;
 
-    std::size_t saved_bookmark_ = 0;
+    std::size_t saved_bookmark = 0;
   };
-
   SessionState s_;
+  std::unique_ptr<IDocumentStore> store_;
 };
 
 }  // namespace ravel::app

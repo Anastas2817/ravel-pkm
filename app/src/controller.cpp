@@ -1,45 +1,45 @@
 #include "controller.hpp"
 
 #include "algorithms.hpp"
-#include "storage.hpp"
+#include "document_store.hpp"
 
-#include <algorithm>
-#include <fstream>
-#include <ranges>
+#include <utility>
 
 namespace ravel::app {
 
+Controller::Controller() : store_(std::make_unique<JsonFileDocumentStore>()) {
+}
+
+Controller::Controller(std::unique_ptr<IDocumentStore> store)
+    : store_(store ? std::move(store) : std::make_unique<JsonFileDocumentStore>()) {
+}
+
+Controller::Controller(Controller&&) noexcept = default;
+Controller& Controller::operator=(Controller&&) noexcept = default;
+Controller::~Controller() = default;
+
 ControllerResult Controller::Open(const std::filesystem::path& p) {
-  std::ifstream file(p, std::ios::binary);
-  if (!file) {
-    return std::unexpected(ControllerError::NoPath);
+  auto loaded = store_->Load(p);
+  if (!loaded) {
+    return std::unexpected(loaded.error() == StoreError::NotFound ? ControllerError::NoPath
+                                                                  : ControllerError::IoError);
+  }
+
+  auto graph = ravel::Graph::FromSnapshot(loaded->snapshot);
+  if (!graph) {
+    return std::unexpected(ControllerError::DomainError);
+  }
+  auto cycles = ravel::AllowedCycles::FromCycles(*graph, std::move(loaded->allowed_cycles));
+  if (!cycles) {
+    return std::unexpected(ControllerError::IoError);
   }
 
   SessionState next;
-
-  auto loaded = ravel::storage::JsonStorage::Load(file);
-  if (!loaded) {
-    return std::unexpected(ControllerError::IoError);
-  }
-
-  try {
-    ravel::storage::FileDoc cur = std::move(*loaded);
-    auto graph = ravel::Graph::FromSnapshot(cur.snapshot);
-    if (!graph) {
-      return std::unexpected(ControllerError::DomainError);
-    }
-    next.g = std::move(*graph);
-    auto cycles = ravel::AllowedCycles::FromCycles(next.g, std::move(cur.allowed_cycles));
-    if (!cycles) {
-      return std::unexpected(ControllerError::IoError);
-    }
-    next.allowed_cycles = std::move(*cycles);
-    next.chronicle = ravel::app::CommandChronicle{};
-    next.file_path = p;
-    next.saved_bookmark_ = 0;
-  } catch (const std::exception&) {
-    return std::unexpected(ControllerError::IoError);
-  }
+  next.g = std::move(*graph);
+  next.allowed_cycles = std::move(*cycles);
+  next.chronicle = ravel::app::CommandChronicle{};
+  next.file_path = p;
+  next.saved_bookmark = 0;
 
   s_ = std::move(next);
   return {};
@@ -54,45 +54,14 @@ ControllerResult Controller::Save() {
 }
 
 ControllerResult Controller::SaveAs(std::filesystem::path p) {
-  std::filesystem::path temp = p;
-  temp += ".tmp";
-
-  std::ofstream file(temp, std::ios::binary);
-  if (!file) {
-    return std::unexpected(ControllerError::IoError);
-  }
-
-  try {
-    const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
-                                      .allowed_cycles = s_.allowed_cycles.Cycles(s_.g)};
-    if (!ravel::storage::JsonStorage::Save(src, file).has_value()) {
-      throw std::runtime_error("save failed");
-    }
-    if (!file) {
-      throw std::runtime_error("close failed");
-    }
-  } catch (const std::exception&) {
-    file.close();
-    std::error_code ec;
-    std::filesystem::remove(temp, ec);
-    return std::unexpected(ControllerError::IoError);
-  }
-
-  file.close();
-  if (!file) {
-    std::error_code ec;
-    std::filesystem::remove(temp, ec);
-    return std::unexpected(ControllerError::IoError);
-  }
-  std::error_code ec;
-  std::filesystem::rename(temp, p, ec);
-  if (ec) {
-    std::filesystem::remove(temp, ec);
+  const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
+                                    .allowed_cycles = s_.allowed_cycles.Cycles(s_.g)};
+  if (!store_->SaveAtomic(p, src).has_value()) {
     return std::unexpected(ControllerError::IoError);
   }
 
   s_.file_path = std::move(p);
-  s_.saved_bookmark_ = s_.chronicle.bookmark();
+  s_.saved_bookmark = s_.chronicle.bookmark();
   return {};
 }
 
