@@ -249,8 +249,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         }
         case 9: {
           const ravel::GraphSnapshot snapshot = g.ToSnapshot();
-          const ravel::Graph rebuilt = ravel::Graph::FromSnapshot(snapshot);
-          if (rebuilt.ToSnapshot() != snapshot) {
+          const auto rebuilt = ravel::Graph::FromSnapshot(snapshot);
+          if (!rebuilt || rebuilt->ToSnapshot() != snapshot) {
             std::abort();  // Live persistent state must survive snapshot round-trip.
           }
           (void)ravel::FindCycleHints(g);

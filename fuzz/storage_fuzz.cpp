@@ -2,8 +2,8 @@
 //
 // Валидация снапшота ручная и длинная — именно тот код, который ломают
 // malformed-входы. Property-тесты покрывают штатные пути; здесь — мутации.
-// Любое исключение — легальный исход (вход отбраковывается), крашем считается
-// то, что ловят ASan/UBSan, либо возврат 1 из логического оракула AllowedCycles
+// Отказ валидации через std::expected или исключение — легальный исход (вход отбраковывается),
+// крашем считается то, что ловят ASan/UBSan, либо возврат 1 из логического оракула AllowedCycles
 // (неканонический/несортированный/дублирующийся список принятых пометок).
 
 #include "algorithms.hpp"
@@ -15,7 +15,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <istream>
-#include <optional>
 #include <sstream>
 #include <string>
 
@@ -41,18 +40,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   const std::string input(reinterpret_cast<const char*>(data), size);
   std::istringstream in(input);
   try {
-    const ravel::storage::FileDoc doc = ravel::storage::JsonStorage::Load(in);
-    const ravel::Graph graph = ravel::Graph::FromSnapshot(doc.snapshot);
+    const auto loaded = ravel::storage::JsonStorage::Load(in);
+    if (!loaded) {
+      return 0;  // Malformed JSON/schema is rejected via LoadResult.
+    }
+    const ravel::storage::FileDoc& doc = *loaded;
+    const auto graph_result = ravel::Graph::FromSnapshot(doc.snapshot);
+    if (!graph_result) {
+      return 0;  // Ontology/graph invariant violation is rejected via FromSnapshotResult.
+    }
+    const ravel::Graph& graph = *graph_result;
     (void)ravel::FindCycleHints(graph);
     (void)ravel::FindHubHints(graph);
 
-    std::optional<ravel::AllowedCycles> marks;
-    try {
-      marks = ravel::AllowedCycles::FromCycles(graph, doc.allowed_cycles);
-    } catch (const std::runtime_error&) {
-      // Invalid allowed_cycles are rejected by FromCycles by design (incl. duplicates).
-      marks.reset();
-    }
+    auto marks = ravel::AllowedCycles::FromCycles(graph, doc.allowed_cycles);
     if (marks.has_value()) {
       if (!IsWellFormed(marks->Cycles(graph))) {
         return 1;  // FromCycles accepted marks violating its canonical/unique contract
