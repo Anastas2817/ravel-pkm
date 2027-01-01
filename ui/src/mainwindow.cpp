@@ -3,6 +3,7 @@
 #include "add_node_dialog.hpp"
 #include "add_node_type_dialog.hpp"
 #include "add_relation_dialog.hpp"
+#include "error_text.hpp"
 #include "firefly.hpp"
 #include "node_item.hpp"
 #include "open_node_dialog.hpp"
@@ -82,22 +83,6 @@ MainWindow::MainWindow(QWidget* parent)
   statusBar()->showMessage(tr("Готово"));
 }
 
-QString MainWindow::ErrorToString(ravel::app::ControllerError err) {
-  using ravel::app::ControllerError;
-  switch (err) {
-    case ControllerError::NoPath:
-      return tr("Файл не найден (или путь не задан).");
-    case ControllerError::IoError:
-      return tr("Ошибка чтения/записи файла (битый JSON или не та версия формата).");
-    case ControllerError::NothingToUndo:
-      return tr("Нечего отменять.");
-    case ControllerError::NothingToRedo:
-      return tr("Нечего возвращать.");
-    default:
-      return tr("Неизвестная ошибка.");
-  }
-}
-
 void MainWindow::OnOpen() {
   const QString path =
       QFileDialog::getOpenFileName(this, tr("Открыть файл"), QString(), tr("Ravel (*.ravel.json)"));
@@ -107,7 +92,8 @@ void MainWindow::OnOpen() {
   const ravel::app::ControllerResult result =
       controller_.Open(std::filesystem::path(path.toStdWString()));
   if (!result.has_value()) {
-    QMessageBox::warning(this, tr("Ошибка открытия"), ErrorToString(result.error()));
+    QMessageBox::warning(this, tr("Ошибка открытия"),
+                         ravel::ui::FormatControllerError(result.error()));
     return;
   }
   ResyncScene();
@@ -118,11 +104,12 @@ void MainWindow::OnSave() {
   const ravel::app::ControllerResult result = controller_.Save();
   if (!result.has_value()) {
     // NoPath: Ctrl+S -> SaveAs.
-    if (result.error() == ravel::app::ControllerError::NoPath) {
+    if (result.error().kind == ravel::app::ControllerErrorCode::NoPath) {
       OnSaveAs();
       return;
     }
-    QMessageBox::warning(this, tr("Ошибка сохранения"), ErrorToString(result.error()));
+    QMessageBox::warning(this, tr("Ошибка сохранения"),
+                         ravel::ui::FormatControllerError(result.error()));
     return;
   }
   statusBar()->showMessage(tr("Сохранено"));
@@ -137,7 +124,8 @@ void MainWindow::OnSaveAs() {
   const ravel::app::ControllerResult result =
       controller_.SaveAs(std::filesystem::path(path.toStdWString()));
   if (!result.has_value()) {
-    QMessageBox::warning(this, tr("Ошибка сохранения"), ErrorToString(result.error()));
+    QMessageBox::warning(this, tr("Ошибка сохранения"),
+                         ravel::ui::FormatControllerError(result.error()));
     return;
   }
   statusBar()->showMessage(tr("Сохранено: %1").arg(path));

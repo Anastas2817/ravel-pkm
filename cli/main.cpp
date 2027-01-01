@@ -28,7 +28,7 @@ void Require(bool condition, const std::string& message) {
 void Check(const ControllerResult& result, const std::string& operation) {
   if (!result) {
     throw std::runtime_error(operation + " failed with controller error " +
-                             std::to_string(static_cast<int>(result.error())));
+                             std::to_string(static_cast<int>(result.error().kind)));
   }
 }
 

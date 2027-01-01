@@ -7,7 +7,7 @@ hide circle
 title C4 — Graph (class diagram)
 
 class Graph {
-  {static} +FromSnapshot(src) : Graph
+  {static} +FromSnapshot(src) : FromSnapshotResult
   +ToSnapshot() : GraphSnapshot
   +AddNodeType / AddRelationType / ResolveNode / ResolveRelation
   +AddNode / AddRelation
@@ -34,13 +34,11 @@ class Graph {
 }
 
 class Node <<plain struct>> {
-  +id : NodeId (0 по умолчанию у placeholder)
   +title / type / description : string
   +size : double (= 1)
 }
 
 class Relation <<plain struct>> {
-  +id : RelationId
   +from / to : NodeId
   +type / description : string
 }
@@ -90,7 +88,7 @@ class Ontology {
   +ResolveNode / ResolveRelation
   +HasNodeType / HasRelationType
   +ontology_node / ontology_relation : копия
-  +{static} FromSnapshot
+  +{static} +FromSnapshot(...) : expected
 }
 
 Graph *-- Node
@@ -113,10 +111,16 @@ legend bottom
   Обязанности: Graph — владелец инвариантов карты,
   Ontology — словарей типов; Node/Relation/Position —
   DTO (публичные данные + operator==, без логики).
-  Node/Relation — в graph.hpp; Position, *Snapshot и
-  GraphSnapshot — в graphsnapshot.hpp; DomainError —
-  в domain_error.hpp. FromSnapshot делегирует вставку
-  приватным InsertNode/InsertRelation после Ontology::FromSnapshot.
+  Node/Relation (без поля id — идентичность равна
+  индексу слота и передаётся параметром в ForEachLive*)
+  — в graph.hpp; Position, *Snapshot и GraphSnapshot —
+  в graphsnapshot.hpp; DomainError — в domain_error.hpp.
+  FromSnapshot (возвращает expected<Graph,
+  GraphFromSnapshotError>) собирает ошибки без fail-fast
+  между онтологией и сущностями: словарь валидных типов
+  берётся из OntologyFromSnapshotError::partial, далее
+  приватные InsertNode/InsertRelation собирают InsertError
+  со структурными args; ошибки онтологии идут первыми.
   JsonStorage проверяет JSON-схему, ключи и format_version = 4.
   GraphSnapshot — нейтральные данные для переноса
   состояния между слоями (без знания формата).

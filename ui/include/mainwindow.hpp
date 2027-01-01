@@ -46,7 +46,6 @@ class MainWindow : public QMainWindow {
   // teardown path for RefreshCycleHints and the "mark allowed" click.
   void RetireFireFly(FireFly* ff);
   void OnFireFlyClicked(FireFly* ff);
-  static QString ErrorToString(ravel::app::ControllerError err);
   NodeItem* FindNode(std::uint64_t id) const;
 
   QGraphicsScene* scene_;

@@ -31,7 +31,7 @@ UI --> App : вызовы Controller\n(команды и запросы read-м�
 Cli --> App : проверка фасада Controller
 App --> Core : command-мутации и DTO
 Storage --> Core : только GraphSnapshot\n(graphsnapshot.hpp)
-App --> Storage : Open / Save / SaveAs (путь)
+App --> Storage : адаптер IDocumentStore\nчерез JsonStorage
 UI ..> Core : только types.hpp\n(Shape / Arrow)
 Storage <--> Json
 

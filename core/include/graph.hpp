@@ -71,22 +71,35 @@ enum class InsertErrorCode : uint8_t {
   DuplicateRelation
 };
 
+/// Insert failure; args by code: IdOutOfRange(id,max), IdAlreadyInUse(id), UnknownType(id,type),
+/// InvalidSize(id,size), InvalidPosition(id,x,y), UnknownEndpoint(id,from,to),
+/// DuplicateRelation(id,from,to,type).
+/// Structured argument of an InsertError: id/limit uint64, size/coords double or type string.
+using InsertErrorArg = std::variant<std::uint64_t, double, std::string>;
+
 struct InsertError {
   InsertErrorCode code;
   std::string context;
+  std::vector<InsertErrorArg> args;
 };
 
 using InsertErrors = std::vector<InsertError>;
 using InsertNodeResult = std::expected<NodeId, InsertErrors>;
 using InsertRelationResult = std::expected<RelationId, InsertErrors>;
 
-/// Typed alternative of an error collected by Graph::FromSnapshot.
-/// Use std::visit (or std::get_if) to read the underlying OntologyError or InsertError.
-using SnapshotError = std::variant<OntologyError, InsertError>;
-using SnapshotErrors = std::vector<SnapshotError>;
+/// Validation failure of Graph::FromSnapshot grouped by source (root causes first by group).
+struct GraphFromSnapshotError {
+  OntologyErrors ontology;
+  InsertErrors insert;
+
+  bool empty() const noexcept {
+    return ontology.empty() && insert.empty();
+  }
+};
 
 class Graph;
-using FromSnapshotResult = std::expected<Graph, SnapshotErrors>;
+
+using FromSnapshotResult = std::expected<Graph, GraphFromSnapshotError>;
 
 /// Owns the knowledge map and enforces its cross-entity invariants.
 class Graph {
@@ -247,7 +260,8 @@ class Graph {
   }
 
   /// Builds a graph from a snapshot; cross-entity invariants are checked by the insertions.
-  /// @return Populated Graph on success, or SnapshotErrors with all invalid nodes/relations.
+  /// @return Populated Graph on success, or GraphFromSnapshotError with ontology and
+  /// entity errors collected in one pass (no fail-fast between ontology and entities).
   ///         If ontology is invalid, returns its OntologyError items without node/relation checks.
   static FromSnapshotResult FromSnapshot(const GraphSnapshot& src);
   /// @return Persistent snapshot of ontology and Alive entities (Restorable/Dead excluded).

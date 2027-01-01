@@ -22,8 +22,9 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 ├─────────────────────────────────────────────┤
 │  App                                        │
 │  Controller · команды + CommandChronicle    │
-│  (undo/redo) · SessionState — единственный  │
-│  источник мутаций                           │
+│  (undo/redo) · SessionState · порт          │
+│  IDocumentStore — единственный источник     │
+│  мутаций                                    │
 ├─────────────────────────────────────────────┤
 │  Core (чистый C++23, без Qt)                │
 │  Graph · Ontology · DTO · snapshots ·       │
@@ -78,7 +79,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 |---|---|---|
 | `core/` | Только заголовки `core/` (и STL); никаких `app/`, `storage/`, `ui/`, Qt и nlohmann/json | `ravel_core` не ссылается на другие проектные цели |
 | `storage/` | Заголовки `storage/` + из `core/` **только `graphsnapshot.hpp`** (`GraphSnapshot`, `Position`, `NodeId` — чистые DTO без `graph.hpp`/`Graph`); `graph.hpp` и `controller.hpp` запрещены | `ravel_storage` линкуется с `ravel::core` и `nlohmann_json`; политика сужает разрешённую поверхность Core до `graphsnapshot.hpp` |
-| `app/` | Заголовки `app/`, `core/`, `storage/`; никаких Qt и `ui/` | `ravel_app` → `PUBLIC ravel::core` (публичные DTO контроллера используют `Position`, `Shape`, `Arrow`) и `PRIVATE ravel::storage` (`storage/include` **не** выдаётся потребителям `app`, линковка архива при статической сборке сохраняется) |
+| `app/` | Заголовки `app/`, `core/`, `storage/` (но публичный `controller.hpp` включает из проектного только `command.hpp`, `allowed_cycles.hpp`, `types.hpp` и `issue_mapping.hpp` — без `storage.hpp`; порт и `storage.hpp` подключаются внутри App в `.cpp` и закрытом по смыслу `document_store.hpp`, который UI не включает); никаких Qt и `ui/` | `ravel_app` → `PUBLIC ravel::core` (публичные DTO контроллера используют `Position`, `Shape`, `Arrow`) и `PRIVATE ravel::storage` (`storage/include` **не** выдаётся потребителям `app`, линковка архива при статической сборке сохраняется) |
 | `ui/` | Заголовки `ui/`, из `app/` **только `controller.hpp`**, из `core/` **только `types.hpp`** (`Shape`, `Arrow` и их конвертеры); `command.hpp`, `storage.hpp`, `graph.hpp`, `algorithms.hpp` и др. явно запрещены | `ravel` линкуется только с `Qt6::Widgets` и `ravel::app`; `storage/include` на линии компиляции UI отсутствует (проверяется и компилятором, и по `compile_commands.json`), `core/include` приходит транзитивно из-за публичных DTO контроллера |
 | `cli/` | Свои заголовки + из `app/` только `controller.hpp` | `ravel-demo` линкуется только с `ravel::app` (headless smoke-фасад, без Qt) |
 | `tests/`, `fuzz/` | Любые проектные заголовки — интеграционные потребители слоёв | Явно линкуют проверяемые цели (`ravel_tests` → `app`/`core`/`storage`/`gtest`; `ravel_ui_tests` → UI-источники + `ravel::app`) |
@@ -86,7 +87,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 Особенности, зафиксированные при сверке с кодом и C4:
 
 - **`Position` приходит транзитивно, `types.hpp` — только стили.** `Position` объявлен в `graphsnapshot.hpp`, а не в `types.hpp`; в публичном `NodeView` он доступен через `controller.hpp`, поэтому UI не нужно (и нельзя) явно включать `graphsnapshot.hpp`. Прямой `#include "types.hpp"` нужен диалогам и DTO ради перечислений `Shape`/`Arrow`. Если позже захотеть сузить UI до одного `controller.hpp`, публичные DTO и стили выносятся в заголовок слоя App без зависимости от Core — это часть перспективы шага 4 (`roadmap.md`).
-- **Почему таблица и C4 согласованы.** На C2 стрелки описывают взаимодействие контейнеров, а не только направление `#include`: ранее показанная стрелка `App --> UI : read-модель` означала синхронный возврат `NodeView`/`RelationView` в ответ на вызов UI (§1 п. 2: «Model не пушит в View», §3: App «не вызывает код UI»), а не зависимость кода App от UI — в `c2.puml` поток приведён к одной стрелке `UI --> App` с уточнённой подписью, чтобы не читаться как обратная зависимость. На C2 также отражены реальная связь `UI → Core` только за `types.hpp` (пунктир `UI ..> Core`) и headless-контейнер `CLI smoke` (`cli/` → только `App`). Стрелки C3 (`Win --> Ctrl`, `Ctrl --> JsonS`, `Ctrl --> Algo`, `JsonS` → `Snapshot`) совпадают с матрицей; C4 показывает только классы Core и матрицу между модулями не затрагивает.
+- **Почему таблица и C4 согласованы.** На C2 стрелки описывают взаимодействие контейнеров, а не только направление `#include`: ранее показанная стрелка `App --> UI : read-модель` означала синхронный возврат `NodeView`/`RelationView` в ответ на вызов UI (§1 п. 2: «Model не пушит в View», §3: App «не вызывает код UI»), а не зависимость кода App от UI — в `c2.puml` поток приведён к одной стрелке `UI --> App` с уточнённой подписью, чтобы не читаться как обратная зависимость. На C2 также отражены реальная связь `UI → Core` только за `types.hpp` (пунктир `UI ..> Core`) и headless-контейнер `CLI smoke` (`cli/` → только `App`). Стрелки C3 (`Win --> Ctrl`, `Ctrl --> DocStore` порт при PRIVATE-линковке Storage, `FileStore --> DocStore` и `FileStore --> JsonS`, `Ctrl --> IssueMap`, `Win --> ErrText`, `Ctrl --> Algo`, `JsonS` → `Snapshot`) совпадают с матрицей; C4 показывает только классы Core и матрицу между модулями не затрагивает.
 - **Машинный контроль.** Скрипт `tools/check_layers.py` (job `architecture` в CI, без Qt и сборки) проверяет оба формата `"..."` и `<...>`, пути вида `../core/include/graph.hpp` (по имени файла), падает на `#include MACRO` и на одинаковых именах файлов-заголовков в разных папках и запускается с `--self-test`. Дополнительно в UI-джобе по `compile_commands.json` проверяется, что ни один `.cpp` из `ui/` не получает `-I` на `storage/include`, а удаление `ravel::core`/`ravel::storage` из линковки UI делает нарушение заметным уже при обычной сборке. Старый узкий `check_ui_includes.sh` удалён, чтобы не поддерживать две версии одной проверки.
 
 ## 2. Компоненты (C3)
@@ -102,7 +103,10 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 | `JsonStorage` | Storage | сериализация/десериализация, валидация формата и версии | реализован (потоки) |
 | `Controller` | App | обслуживать сценарии пользователя: мутации карты через команды (онтология вне летописи), чтение через DTO, Open/Save/SaveAs | реализован (этап 2; команды — досрочно): 6 команд, undo/redo в UI; Change*/Find* — команды и DTO-запросы, no-op гварды сняты (переходное состояние R15 закрыто) |
 | `Command` + `CommandChronicle` | App | оформлять мутации с откатом; летопись с курсором (один вектор + bookmark, не два стека) | реализован: 6 команд, undo/redo подключены к UI досрочно (недели 5 и 9 закрыты) |
-| `SessionState` | App | состояние сессии: граф, летопись команд, путь к файлу, закладка сохранения | реализован как struct внутри `Controller`; «недавние файлы, активный инструмент» — не начато |
+| `SessionState` | App | состояние сессии: граф, пометки циклов, летопись команд, путь к файлу, закладка сохранения | реализован как приватная вложенная struct внутри `Controller` (поле `s_` по значению); «недавние файлы, активный инструмент» — не начато |
+| `IDocumentStore` / `JsonFileDocumentStore` | App | порт транспорта `FileDoc` по путям (`Load` / `SaveAtomic`) и файловый адаптер с атомарной публикацией (`.tmp` + `rename`) | реализован (этап 1 портов): объявления в `app/include/document_store.hpp`, реализация в `app/src/json_document_store.cpp`; `Controller` владеет `std::unique_ptr<IDocumentStore>` |
+| `IssueMapping` | App | типы структурированных ошибок границы (`IssueArg`, `IssueCode`, `ControllerIssue`, `ControllerErrorCode`, `ControllerErrorInfo`, `ControllerResult`) и перевод ошибок core/storage/порта в них (`Map*`) | реализован (этап 2): `app/include/issue_mapping.hpp` + `app/src/issue_mapping.cpp`; заголовок опирается только на STL и forward-declarations, не тянет `storage.hpp` в публичный `controller.hpp` |
+| `ErrorText` | UI | локализованное форматирование `ControllerIssue`/`ControllerErrorInfo` в `QString` через `translate` и позиционные `args` | реализован (этап 2): `ui/include/error_text.hpp` + `ui/src/error_text.cpp` (`FormatControllerIssue`, `FormatControllerError`); UI не видит типов core/storage |
 | `Canvas` | UI | MainWindow + CanvasView + сцена + диалоги: создать/отредактировать/удалить узлы и связи, зум/pan, undo/redo | реализован (этапы 1–2, v0.2.0): reconcile по id, Change-in-place на живых айтемах |
 
 Зависимости читателей: `Layout` и `Algorithms` — клиенты `Graph` («читает структуру»), Graph о них не знает. Это сознательный ответ на риск God Object: `Graph` отвечает только за корректное состояние, анализ и геометрия живут снаружи.
@@ -111,7 +115,7 @@ tools/jdk-21.0.12.1+1-jre/bin/java -jar tools/plantuml.jar -Playout=smetana -cha
 
 Разбор формата (JSON) и восстановление модели разведены: `JsonStorage` понимает только байты и потоки, `Graph::FromSnapshot` — только семантику и сам отклоняет некорректные данные. `format_version` намеренно не входит в снимок. Полный разбор и отвергнутые альтернативы (friend-фабрика, `GraphSource`) — [implementation.md](implementation.md) R11; дублирование намеренно устранено (§4).
 
-Отдельного модуля `validation` нет: доменные инварианты узлов и рёбер снимка проверяются непосредственно в приватных `Graph::InsertNode`/`InsertRelation` (`DomainError`), которые вызывает `FromSnapshot` (оборачивая `DomainError` в `std::runtime_error`); проверки определений типов и цветов — для `ontology.cpp`, а `DomainError` вынесен в самодостаточный `domain_error.hpp`. Схема JSON и версия (`format_version = 4`), неизвестные ключи и повторы имён типов проверяются в `JsonStorage::Load` с `std::runtime_error` (ADR-005). Внутренние `Node` и `Relation` объявлены в `graph.hpp`, а `Position` и все `*Snapshot`/`GraphSnapshot` — в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
+Отдельного модуля `validation` нет: доменные инварианты узлов и рёбер снимка проверяются в приватных `Graph::InsertNode`/`InsertRelation`, возвращающих `std::expected` с `InsertError` (структурные `args` типа `InsertErrorArg` + текстовый `context` для `DomainError::what()`), а `FromSnapshot` собирает их вместе с ошибками онтологии в `GraphFromSnapshotError { ontology, insert }` — сначала идут причины из словаря (`OntologyError`, `OntologyErrorArg`; из `OntologyFromSnapshotError::partial` берётся словарь валидных типов, fail-fast между онтологией и сущностями убран). Схема JSON и версия (`format_version = 4`), неизвестные ключи и повторы имён типов проверяются в `JsonStorage::Load`, который возвращает `std::expected` со списком `StorageError` (`StorageErrorArg`) вместо исключений разбора. Остающиеся исключения доменных мутаций сессии (Add/Change/Delete по живым объектам) типизируются `DomainError` из самодостаточного `domain_error.hpp`. Внутренние `Node` и `Relation` объявлены в `graph.hpp`, а `Position` и все `*Snapshot`/`GraphSnapshot` — в `graphsnapshot.hpp`, поэтому публичный `storage.hpp` включает только его и не тянет `graph.hpp`/`Graph` (граница Storage → DTO). Все не-Qt публичные заголовки Core/Storage/App самодостаточны и проверяются изолированной компиляцией TU с одним `#include`.
 
 ### 2.2. JsonStorage над потоками и порт IDocumentStore над путями
 
@@ -151,22 +155,27 @@ ravel-pkm/
 │   └── src/         # graph.cpp, ontology.cpp, algorithms.cpp, allowed_cycles.cpp
 ├── app/             # команды (объявления command.hpp, тела Do/Undo — command.cpp),
 │                    # CommandChronicle, Controller
-│   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView)
-│   └── src/         # command.cpp, controller.cpp
+│   ├── include/     # command.hpp, controller.hpp (read-модели NodeView/RelationView),
+│   │                # document_store.hpp (порт IDocumentStore),
+│   │                # issue_mapping.hpp (типы ошибок границы и объявления Map*)
+│   └── src/         # command.cpp, controller.cpp, issue_mapping.cpp,
+│                    # json_document_store.cpp
 ├── cli/             # headless smoke-клиент фасада Controller (ravel-demo, без Qt)
 │   └── main.cpp
 ├── ui/              # Qt Widgets: MainWindow, CanvasView, сцена (NodeItem,
 │                    # RelationItem), Firefly, диалоги Add*/Open*
 │   ├── include/     # mainwindow.hpp, canvas_view.hpp, node_item.hpp,
-│                    # relation_item.hpp, firefly.hpp, *dialog.hpp
+│                    # relation_item.hpp, firefly.hpp, error_text.hpp, *dialog.hpp
 │   └── src/         # main.cpp, mainwindow.cpp, canvas_view.cpp,
-│                    # node_item.cpp, relation_item.cpp, firefly.cpp, *dialog.cpp
+│                    # node_item.cpp, relation_item.cpp, firefly.cpp,
+│                    # error_text.cpp, *dialog.cpp
 ├── storage/         # JsonStorage (потоки, nlohmann/json)
 │   ├── include/     # storage.hpp
 │   └── src/         # storage.cpp
 ├── tests/           # GoogleTest: graph_test, algorithms_test, storage_test,
 │                    # app_tests (команды), controller_test, property_test,
-│                    # example_file_test; ui_test (Qt Test, цель ravel_ui_tests)
+│                    # document_store_test, example_file_test; ui_test
+│                    # (Qt Test, цель ravel_ui_tests)
 ├── fuzz/            # libFuzzer-таргет (опция RAVEL_BUILD_FUZZ, нужен Clang)
 ├── tools/           # версионируемые скрипты: configure_tidy.bat, check_tidy_ui.bat,
 │                    # check_layers.py (архитектурная матрица §1.3 + self-test)

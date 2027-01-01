@@ -28,7 +28,7 @@ void CanonicalizeHexColor(std::string& color) noexcept {
 
 }  // namespace
 
-std::expected<Ontology, OntologyErrors> Ontology::FromSnapshot(
+std::expected<Ontology, OntologyFromSnapshotError> Ontology::FromSnapshot(
     const NodeTypeSnapshots& ontology_node, const RelationTypeSnapshots& ontology_relation) {
   Ontology o;
   OntologyErrors errors;
@@ -36,7 +36,8 @@ std::expected<Ontology, OntologyErrors> Ontology::FromSnapshot(
     const auto shape = TryParseShape(type.shape);
     if (!shape) {
       errors.push_back({OntologyErrorCode::InvalidShape,
-                        std::format("name='{}' unknown shape '{}'", name, type.shape)});
+                        std::format("name='{}' unknown shape '{}'", name, type.shape),
+                        std::vector<OntologyErrorArg>{name, type.shape}});
       continue;
     }
     if (auto res = o.InsertNodeType(name, type.color, *shape, type.frame_color); !res) {
@@ -47,7 +48,8 @@ std::expected<Ontology, OntologyErrors> Ontology::FromSnapshot(
     const auto arrow = TryParseArrow(type.arrow);
     if (!arrow) {
       errors.push_back({OntologyErrorCode::InvalidArrow,
-                        std::format("name='{}' unknown arrow '{}'", name, type.arrow)});
+                        std::format("name='{}' unknown arrow '{}'", name, type.arrow),
+                        std::vector<OntologyErrorArg>{name, type.arrow}});
       continue;
     }
     if (auto res = o.InsertRelationType(name, type.color, *arrow, type.symmetric, type.transitive);
@@ -56,7 +58,7 @@ std::expected<Ontology, OntologyErrors> Ontology::FromSnapshot(
     }
   }
   if (!errors.empty()) {
-    return std::unexpected(std::move(errors));
+    return std::unexpected(OntologyFromSnapshotError{std::move(o), std::move(errors)});
   }
   return o;
 }
@@ -82,19 +84,22 @@ std::expected<void, OntologyErrors> Ontology::InsertNodeType(std::string name, s
                                                              Shape shape, std::string frame_color) {
   OntologyErrors errors;
   if (ontology_node_.contains(name)) {
-    errors.push_back(
-        {OntologyErrorCode::NameAlreadyExists, std::format("name '{}' already exists", name)});
+    errors.push_back({OntologyErrorCode::NameAlreadyExists,
+                      std::format("name '{}' already exists", name),
+                      std::vector<OntologyErrorArg>{name}});
   }
   const bool color_ok = IsHexColor(color);
   const bool frame_ok = IsHexColor(frame_color);
   if (!color_ok) {
     errors.push_back({OntologyErrorCode::InvalidColor,
-                      std::format("name='{}' invalid color '{}' (expected #RRGGBB)", name, color)});
+                      std::format("name='{}' invalid color '{}' (expected #RRGGBB)", name, color),
+                      std::vector<OntologyErrorArg>{name, color}});
   }
   if (!frame_ok) {
     errors.push_back(
         {OntologyErrorCode::InvalidColor,
-         std::format("name='{}' invalid frame_color '{}' (expected #RRGGBB)", name, frame_color)});
+         std::format("name='{}' invalid frame_color '{}' (expected #RRGGBB)", name, frame_color),
+         std::vector<OntologyErrorArg>{name, frame_color}});
   }
 
   std::string shape_name;
@@ -103,7 +108,8 @@ std::expected<void, OntologyErrors> Ontology::InsertNodeType(std::string name, s
   } catch (const std::logic_error&) {
     errors.push_back(
         {OntologyErrorCode::InvalidShape,
-         std::format("name='{}' invalid shape value {}", name, static_cast<int>(shape))});
+         std::format("name='{}' invalid shape value {}", name, static_cast<int>(shape)),
+         std::vector<OntologyErrorArg>{name, std::to_string(static_cast<int>(shape))}});
   }
 
   std::string norm_color = color;
@@ -117,7 +123,9 @@ std::expected<void, OntologyErrors> Ontology::InsertNodeType(std::string name, s
             {OntologyErrorCode::VisuallyIdentical,
              std::format("name='{}' visually identical to existing NodeType '{}' (color='{}', "
                          "shape='{}', frame_color='{}')",
-                         name, existing_name, norm_color, shape_name, norm_frame)});
+                         name, existing_name, norm_color, shape_name, norm_frame),
+             std::vector<OntologyErrorArg>{name, existing_name, norm_color, shape_name, norm_frame,
+                                           std::uint64_t{0}}});
       }
     }
   }
@@ -135,13 +143,15 @@ std::expected<void, OntologyErrors> Ontology::InsertRelationType(std::string nam
                                                                  bool symmetric, bool transitive) {
   OntologyErrors errors;
   if (ontology_relation_.contains(name)) {
-    errors.push_back(
-        {OntologyErrorCode::NameAlreadyExists, std::format("name '{}' already exists", name)});
+    errors.push_back({OntologyErrorCode::NameAlreadyExists,
+                      std::format("name '{}' already exists", name),
+                      std::vector<OntologyErrorArg>{name}});
   }
   const bool color_ok = IsHexColor(color);
   if (!color_ok) {
     errors.push_back({OntologyErrorCode::InvalidColor,
-                      std::format("name='{}' invalid color '{}' (expected #RRGGBB)", name, color)});
+                      std::format("name='{}' invalid color '{}' (expected #RRGGBB)", name, color),
+                      std::vector<OntologyErrorArg>{name, color}});
   }
 
   std::string arrow_name;
@@ -150,7 +160,8 @@ std::expected<void, OntologyErrors> Ontology::InsertRelationType(std::string nam
   } catch (const std::logic_error&) {
     errors.push_back(
         {OntologyErrorCode::InvalidArrow,
-         std::format("name='{}' invalid arrow value {}", name, static_cast<int>(arrow))});
+         std::format("name='{}' invalid arrow value {}", name, static_cast<int>(arrow)),
+         std::vector<OntologyErrorArg>{name, std::to_string(static_cast<int>(arrow))}});
   }
 
   std::string norm_color = color;
@@ -161,7 +172,10 @@ std::expected<void, OntologyErrors> Ontology::InsertRelationType(std::string nam
         errors.push_back({OntologyErrorCode::VisuallyIdentical,
                           std::format("name='{}' visually identical to existing RelationType '{}' "
                                       "(color='{}', arrow='{}', symmetric={})",
-                                      name, existing_name, norm_color, arrow_name, symmetric)});
+                                      name, existing_name, norm_color, arrow_name, symmetric),
+                          std::vector<OntologyErrorArg>{name, existing_name, norm_color, arrow_name,
+                                                        static_cast<std::uint64_t>(symmetric),
+                                                        std::uint64_t{1}}});
       }
     }
   }

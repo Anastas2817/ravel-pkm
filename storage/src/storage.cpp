@@ -28,14 +28,16 @@ bool CheckKnownKeys(const json& obj, std::initializer_list<std::string_view> all
                     const std::string& context, Errors& errors) {
   if (!obj.is_object()) {
     errors.push_back({StorageErrorCode::NonObject,
-                      std::format("{}: expected object, got {}", context, obj.type_name())});
+                      std::format("{}: expected object, got {}", context, obj.type_name()),
+                      std::vector<StorageErrorArg>{context, std::string(obj.type_name())}});
     return false;
   }
   for (const auto& item : obj.items()) {
     const std::string& key = item.key();
     const bool known = std::ranges::any_of(allowed, [&](std::string_view k) { return k == key; });
     if (!known) {
-      errors.push_back({StorageErrorCode::UnknownKey, std::format("{}.{}", context, key)});
+      errors.push_back({StorageErrorCode::UnknownKey, std::format("{}.{}", context, key),
+                        std::vector<StorageErrorArg>{context, key}});
     }
   }
   return true;
@@ -46,8 +48,8 @@ const json* FindField(const json& obj, const char* key, const std::string& field
   try {
     return &obj.at(key);
   } catch (const json::out_of_range& e) {
-    errors.push_back(
-        {StorageErrorCode::MissingKey, std::format("{}: {}", field_context, e.what())});
+    errors.push_back({StorageErrorCode::MissingKey, std::format("{}: {}", field_context, e.what()),
+                      std::vector<StorageErrorArg>{field_context, std::string(key)}});
     return nullptr;
   }
 }
@@ -79,7 +81,9 @@ std::optional<T> ReadField(const json& obj, const char* key, const std::string& 
   if (!type_ok) {
     errors.push_back(
         {StorageErrorCode::WrongFieldType,
-         std::format("{}: expected {}, got {}", field_context, expected, value->type_name())});
+         std::format("{}: expected {}, got {}", field_context, expected, value->type_name()),
+         std::vector<StorageErrorArg>{field_context, std::string(expected),
+                                      std::string(value->type_name())}});
     return std::nullopt;
   }
   return value->get<T>();
@@ -104,7 +108,8 @@ double ReadOptionalDoubleField(const json& obj, const char* key, const std::stri
 NodeTypeSnapshots ParseNodeTypes(const json& arr, Errors& errors) {
   if (!arr.is_array()) {
     errors.push_back({StorageErrorCode::NonArray,
-                      std::format("node_types: expected array, got {}", arr.type_name())});
+                      std::format("node_types: expected array, got {}", arr.type_name()),
+                      std::vector<StorageErrorArg>{"node_types", std::string(arr.type_name())}});
     return {};
   }
   NodeTypeSnapshots result;
@@ -123,7 +128,8 @@ NodeTypeSnapshots ParseNodeTypes(const json& arr, Errors& errors) {
     }
     if (!result.emplace(*name, NodeTypeSnapshot{*color, *shape, *frame_color}).second) {
       errors.push_back({StorageErrorCode::RepeatedTypeName,
-                        std::format("{}.name: repeated NodeType name '{}'", context, *name)});
+                        std::format("{}.name: repeated NodeType name '{}'", context, *name),
+                        std::vector<StorageErrorArg>{context, *name}});
     }
   }
   return result;
@@ -131,8 +137,10 @@ NodeTypeSnapshots ParseNodeTypes(const json& arr, Errors& errors) {
 
 RelationTypeSnapshots ParseRelationTypes(const json& arr, Errors& errors) {
   if (!arr.is_array()) {
-    errors.push_back({StorageErrorCode::NonArray,
-                      std::format("relation_types: expected array, got {}", arr.type_name())});
+    errors.push_back(
+        {StorageErrorCode::NonArray,
+         std::format("relation_types: expected array, got {}", arr.type_name()),
+         std::vector<StorageErrorArg>{"relation_types", std::string(arr.type_name())}});
     return {};
   }
   RelationTypeSnapshots result;
@@ -154,7 +162,8 @@ RelationTypeSnapshots ParseRelationTypes(const json& arr, Errors& errors) {
     if (!result.emplace(*name, RelationTypeSnapshot{*color, *arrow, *symmetric, *transitive})
              .second) {
       errors.push_back({StorageErrorCode::RepeatedTypeName,
-                        std::format("{}.name: repeated RelationType name '{}'", context, *name)});
+                        std::format("{}.name: repeated RelationType name '{}'", context, *name),
+                        std::vector<StorageErrorArg>{context, *name}});
     }
   }
   return result;
@@ -175,7 +184,8 @@ std::optional<Position> ParsePosition(const json& obj, const std::string& contex
 std::vector<NodeSnapshot> ParseNodes(const json& arr, Errors& errors) {
   if (!arr.is_array()) {
     errors.push_back({StorageErrorCode::NonArray,
-                      std::format("nodes: expected array, got {}", arr.type_name())});
+                      std::format("nodes: expected array, got {}", arr.type_name()),
+                      std::vector<StorageErrorArg>{"nodes", std::string(arr.type_name())}});
     return {};
   }
   std::vector<NodeSnapshot> result;
@@ -210,7 +220,8 @@ std::vector<NodeSnapshot> ParseNodes(const json& arr, Errors& errors) {
 std::vector<RelationSnapshot> ParseRelations(const json& arr, Errors& errors) {
   if (!arr.is_array()) {
     errors.push_back({StorageErrorCode::NonArray,
-                      std::format("relations: expected array, got {}", arr.type_name())});
+                      std::format("relations: expected array, got {}", arr.type_name()),
+                      std::vector<StorageErrorArg>{"relations", std::string(arr.type_name())}});
     return {};
   }
   std::vector<RelationSnapshot> result;
@@ -237,8 +248,10 @@ std::vector<RelationSnapshot> ParseRelations(const json& arr, Errors& errors) {
 
 std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value, Errors& errors) {
   if (!value.is_array()) {
-    errors.push_back({StorageErrorCode::NonArray,
-                      std::format("allowed_cycles: expected array, got {}", value.type_name())});
+    errors.push_back(
+        {StorageErrorCode::NonArray,
+         std::format("allowed_cycles: expected array, got {}", value.type_name()),
+         std::vector<StorageErrorArg>{"allowed_cycles", std::string(value.type_name())}});
     return {};
   }
   std::vector<std::vector<RelationId>> allowed_cycles;
@@ -248,7 +261,9 @@ std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value, Error
     if (!el.is_array()) {
       errors.push_back(
           {StorageErrorCode::NonArray,
-           std::format("allowed_cycles[{}]: expected array, got {}", i, el.type_name())});
+           std::format("allowed_cycles[{}]: expected array, got {}", i, el.type_name()),
+           std::vector<StorageErrorArg>{std::format("allowed_cycles[{}]", i),
+                                        std::string(el.type_name())}});
       continue;
     }
     std::vector<RelationId> cycle;
@@ -259,7 +274,10 @@ std::vector<std::vector<RelationId>> ParseAllowedCycles(const json& value, Error
         errors.push_back({StorageErrorCode::WrongFieldType,
                           std::format("allowed_cycles[{}][{}]: expected non-negative integer, "
                                       "got {}",
-                                      i, j, item.type_name())});
+                                      i, j, item.type_name()),
+                          std::vector<StorageErrorArg>{std::format("allowed_cycles[{}][{}]", i, j),
+                                                       std::string("non-negative integer"),
+                                                       std::string(item.type_name())}});
         continue;
       }
       cycle.push_back(item.get<RelationId>());
@@ -331,8 +349,9 @@ void WriteRelations(const std::vector<RelationSnapshot>& relations, json& out) {
 
 SaveResult JsonStorage::Save(const FileDoc& f, std::ostream& out) {
   if (!out) {
-    return std::unexpected(
-        StorageError{StorageErrorCode::OutputFailed, "output stream is in fail state"});
+    return std::unexpected(StorageError{StorageErrorCode::OutputFailed,
+                                        "output stream is in fail state",
+                                        std::vector<StorageErrorArg>{}});
   }
   std::string serialized;
   try {
@@ -352,20 +371,21 @@ SaveResult JsonStorage::Save(const FileDoc& f, std::ostream& out) {
     // type_error.316 is raised on invalid UTF-8 in strings; bad_alloc stays uncaught.
     const StorageErrorCode code =
         e.id == 316 ? StorageErrorCode::InvalidUTF8 : StorageErrorCode::OutputFailed;
-    return std::unexpected(StorageError{code, e.what()});
+    return std::unexpected(StorageError{code, e.what(), std::vector<StorageErrorArg>{}});
   }
 
   out << serialized;
   if (!out) {
-    return std::unexpected(StorageError{StorageErrorCode::OutputFailed, "failed to write"});
+    return std::unexpected(StorageError{StorageErrorCode::OutputFailed, "failed to write",
+                                        std::vector<StorageErrorArg>{}});
   }
   return {};
 }
 
 LoadResult JsonStorage::Load(std::istream& in) {
   if (!in) {
-    return std::unexpected(
-        Errors{{StorageErrorCode::InputFailed, "input stream is in fail state"}});
+    return std::unexpected(Errors{{StorageErrorCode::InputFailed, "input stream is in fail state",
+                                   std::vector<StorageErrorArg>{}}});
   }
   try {
     const json j = json::parse(in);
@@ -382,7 +402,8 @@ LoadResult JsonStorage::Load(std::istream& in) {
         const std::string actual = fv->is_number() ? fv->dump() : fv->type_name();
         errors.push_back(
             {StorageErrorCode::InvalidFormatVersion,
-             std::format("root.format_version: expected {}, got {}", kFormatVersion, actual)});
+             std::format("root.format_version: expected {}, got {}", kFormatVersion, actual),
+             std::vector<StorageErrorArg>{kFormatVersion, actual}});
       }
     }
 
@@ -404,20 +425,25 @@ LoadResult JsonStorage::Load(std::istream& in) {
     }
 
     if (!in) {
-      errors.push_back({StorageErrorCode::InputFailed, "input stream error"});
+      errors.push_back(
+          {StorageErrorCode::InputFailed, "input stream error", std::vector<StorageErrorArg>{}});
     }
     if (!errors.empty()) {
       return std::unexpected(std::move(errors));
     }
     return doc;
   } catch (const json::parse_error& e) {
-    return std::unexpected(Errors{{StorageErrorCode::ParseError, e.what()}});
+    return std::unexpected(Errors{{StorageErrorCode::ParseError, e.what(),
+                                   std::vector<StorageErrorArg>{std::string(e.what())}}});
   } catch (const json::exception& e) {
     // Safety net: field types and keys are pre-checked above, so only JSON-internal
     // errors (e.g. type_error.316 on invalid UTF-8 while parsing) can reach here.
     const StorageErrorCode code =
         e.id == 316 ? StorageErrorCode::InvalidUTF8 : StorageErrorCode::ParseError;
-    return std::unexpected(Errors{{code, e.what()}});
+    return std::unexpected(Errors{{code, e.what(),
+                                   code == StorageErrorCode::InvalidUTF8
+                                       ? std::vector<StorageErrorArg>{}
+                                       : std::vector<StorageErrorArg>{std::string(e.what())}}});
   }
 }
 

@@ -35,6 +35,9 @@ package "App" {
   package "Controller" as Ctrl {
     rectangle "SessionState\n(Graph + Chronicle\n+ AllowedCycles + file_path)" as Session
   }
+  rectangle "IDocumentStore\n(порт путей: Load / SaveAtomic)" as DocStore
+  rectangle "JsonFileDocumentStore\n(.tmp + rename адаптер)" as FileStore
+  rectangle "IssueMapping\n(IssueCode / ControllerIssue\n+ Map*)" as IssueMap
   rectangle "CommandChronicle\n(variant AnyCommand, курсор bookmark)" as Chron
   rectangle "Команды\n(Add/Delete/Move/Change Cmd)" as Cmd
 }
@@ -45,6 +48,7 @@ package "UI" {
   rectangle "Сцена: NodeItem (тень, тень хаба)\n/ RelationItem" as Items
   rectangle "Firefly\n(жест пометки цикла, R21)" as Fly
   rectangle "Диалоги\n(Add/Open Node/Relation, AddNodeType)" as Dlg
+  rectangle "ErrorText\n(локализация IssueCode → QString)" as ErrText
 }
 
 package "Storage" {
@@ -60,7 +64,11 @@ Chron --> Cmd : Do / Undo
 Cmd --> Graph : command-мутации
 Session --> Graph : хранит
 Ctrl --> Algo : HubHints → FindHubHints
-Ctrl --> JsonS : сохранение/загрузка
+Ctrl --> DocStore : владеет unique_ptr
+FileStore --> DocStore : реализует порт
+FileStore --> JsonS : FileDoc ↔ поток
+Ctrl --> IssueMap : маппинг ошибок Open/Save
+Win --> ErrText : текст ControllerErrorInfo
 Win --> Ctrl : NodeView / RelationView / HubHints
 Win --> Items : reconcile (Change-in-place)
 Win --> Fly : жизненный цикл светлячка
@@ -70,8 +78,10 @@ JsonS --> FDoc : Save / Load
 FDoc --> Snapshot
 
 legend bottom
-  Состояние на 2026-12-29. Graph хранит модель и инварианты карты (словари типов — Ontology); CheckInvariants вызывается на границе публичных операций. CommandChronicle — летопись команд с курсором: undo/redo двигают bookmark, вариант AnyCommand.
+  Состояние на 2027-01-01. Graph хранит модель и инварианты карты (словари типов — Ontology); CheckInvariants вызывается на границе публичных операций. CommandChronicle — летопись команд с курсором: undo/redo двигают bookmark, вариант AnyCommand.
   Controller — единственный посредник UI↔Graph: мутации карты — через команды (словарь онтологии и пометки циклов вне летописи), чтение — через DTO NodeView/RelationView/NodeTypeView.
+  Порт IDocumentStore (App): пути файлов, атомарная публикация (.tmp + rename в JsonFileDocumentStore) и транспорт FileDoc через JsonStorage; Controller владеет std::unique_ptr<IDocumentStore> (в тестах — Fake).
+  Ошибки этапа 2: структурные args в OntologyError (OntologyErrorArg), InsertError (InsertErrorArg), StorageError (StorageErrorArg) и cycle в AllowedCycleError; IssueMapping (app/include/issue_mapping.hpp + app/src/issue_mapping.cpp) собирает их в плоский IssueCode + ControllerIssue (типы объявлены в issue_mapping.hpp без подтягивания storage.hpp); UI форматирует текст в ErrorText через translate.
   UI: MainWindow + CanvasView; ResyncScene сопоставляет сцену с read-моделью по id и обновляет живые айтемы через Change-in-place.
   Algorithms: FindCycleHints (циклы R20, вызывается внутри AllowedCycles::FilterHints), FindHubHints (хабы). Тень хаба живёт на NodeItem, MainWindow обновляет её через HubHints.
   AllowedCycles: политика пометок допустимых циклов вынесена в core; экземпляр хранится в SessionState (владение сессией), pull-фильтрация через Controller::CycleHints, пометка жестом Firefly (R21) → MarkCycleAllowed; сериализуется в FileDoc вместе со snapshot.

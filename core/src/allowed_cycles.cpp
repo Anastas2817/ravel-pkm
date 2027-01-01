@@ -83,7 +83,8 @@ std::expected<AllowedCycles, AllowedCycleErrors> AllowedCycles::FromCycles(const
       errors.push_back({AllowedCycleErrorCode::InvalidCycle,
                         std::format("allowed_cycles[{}] is empty, has dead relation id, or is not "
                                     "a simple closed path of one relation type",
-                                    i)});
+                                    i),
+                        cycles[i]});
       continue;
     }
     CanonicalizeInPlace(cycles[i]);
@@ -102,7 +103,8 @@ std::expected<AllowedCycles, AllowedCycleErrors> AllowedCycles::FromCycles(const
     if (end - i > 1) {
       errors.push_back({AllowedCycleErrorCode::DuplicateCycle,
                         std::format("duplicate cycle (canonical form starts with relation id {})",
-                                    valid[i].front())});
+                                    valid[i].front()),
+                        valid[i]});
     }
     i = end;
   }

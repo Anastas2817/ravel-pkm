@@ -14,10 +14,11 @@ namespace ravel {
 /// Failure category reported while restoring AllowedCycles from a snapshot.
 enum class AllowedCycleErrorCode : std::uint8_t { InvalidCycle, DuplicateCycle };
 
-/// One invalid or duplicate cycle mark; context identifies the position or starting edge id.
+/// One invalid or duplicate cycle mark; context is diagnostic, cycle holds its relation ids.
 struct AllowedCycleError {
   AllowedCycleErrorCode code;
   std::string context;
+  std::vector<std::uint64_t> cycle;
 };
 
 using AllowedCycleErrors = std::vector<AllowedCycleError>;
@@ -33,7 +34,7 @@ class AllowedCycles {
   bool operator==(const AllowedCycles&) const noexcept = default;
 
   /// All marks are canonicalized and sorted; Controller::Open maps errors to
-  /// ControllerError::IoError.
+  /// mapped by Controller to InvalidData.
   /// @return Restored AllowedCycles on success, or AllowedCycleErrors for every cycle that is
   /// empty, references a dead relation id, is not a SIMPLE closed single-type path, or duplicates
   /// another cycle (also up to rotation). Invalid cycles are skipped; bad_alloc is not caught.

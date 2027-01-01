@@ -15,6 +15,9 @@
 #      перестановка ловится тестами и ревью, а не NOLINT-простынёй;
 #    * include-cleaner — косвенные включения осознанны (storage.hpp тащит
 #      graph.hpp ради GraphSnapshot);
+#    * bugprone-switch-missing-default-case — switch по внутренним enum идут без
+#      default специально: -Wswitch обязан подсветить неучтённое новое значение enum,
+#      а default маскирует забытый case (2027-01-01);
 #    * non-private-member-variables-in-classes — aggregate-DTO с публичными
 #      полями это дизайн проекта (команды, Position, GraphSnapshot; private
 #      сломал бы designated initializers).
@@ -36,6 +39,7 @@ Checks: >
   -bugprone-exception-escape,
   -cppcoreguidelines-avoid-magic-numbers,
   -misc-include-cleaner,
+  -bugprone-switch-missing-default-case,
   -misc-non-private-member-variables-in-classes,
   -readability-identifier-length,
   -readability-magic-numbers,

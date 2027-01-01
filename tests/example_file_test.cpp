@@ -28,7 +28,8 @@ TEST(ExampleFile, OpensViaController) {
   const std::filesystem::path p = ExamplePath();
   ravel::app::Controller c;
   const auto res = c.Open(p);
-  ASSERT_TRUE(res.has_value()) << "error=" << (res.has_value() ? -1 : static_cast<int>(res.error()))
+  ASSERT_TRUE(res.has_value()) << "error="
+                               << (res.has_value() ? -1 : static_cast<int>(res.error().kind))
                                << " path=" << p;
 }
 

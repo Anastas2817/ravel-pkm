@@ -159,25 +159,28 @@ InsertNodeResult Graph::InsertNode(NodeId id, std::string title, std::string typ
   // validate (all checks run before any state mutation)
   std::vector<InsertError> errors;
   if (id >= kMaxEntities) {
-    errors.push_back(
-        {InsertErrorCode::IdOutOfRange, std::format("id={} exceeds limit {}", id, kMaxEntities)});
+    errors.push_back({InsertErrorCode::IdOutOfRange,
+                      std::format("id={} exceeds limit {}", id, kMaxEntities),
+                      std::vector<InsertErrorArg>{id, kMaxEntities}});
   }
   if (id < nodes_.size() && node_states_[id] != LifeState::Dead) {
-    errors.push_back(
-        {InsertErrorCode::IdAlreadyInUse, std::format("id={} slot already occupied", id)});
+    errors.push_back({InsertErrorCode::IdAlreadyInUse,
+                      std::format("id={} slot already occupied", id),
+                      std::vector<InsertErrorArg>{id}});
   }
   if (!ontology_.HasNodeType(type)) {
-    errors.push_back(
-        {InsertErrorCode::UnknownType, std::format("id={} unknown type '{}'", id, type)});
+    errors.push_back({InsertErrorCode::UnknownType,
+                      std::format("id={} unknown type '{}'", id, type),
+                      std::vector<InsertErrorArg>{id, type}});
   }
   if (!IsPositiveFinite(size)) {
-    errors.push_back(
-        {InsertErrorCode::InvalidSize, std::format("id={} invalid size {}", id, size)});
+    errors.push_back({InsertErrorCode::InvalidSize, std::format("id={} invalid size {}", id, size),
+                      std::vector<InsertErrorArg>{id, size}});
   }
   if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
-    errors.push_back(
-        {InsertErrorCode::InvalidPosition,
-         std::format("id={} non-finite position ({}, {})", id, position.x, position.y)});
+    errors.push_back({InsertErrorCode::InvalidPosition,
+                      std::format("id={} non-finite position ({}, {})", id, position.x, position.y),
+                      std::vector<InsertErrorArg>{id, position.x, position.y}});
   }
   if (!errors.empty()) {
     return std::unexpected(std::move(errors));
@@ -236,24 +239,29 @@ InsertRelationResult Graph::InsertRelation(RelationId id, NodeId from, NodeId to
   // validate (all checks run before any state mutation)
   std::vector<InsertError> errors;
   if (id >= kMaxEntities) {
-    errors.push_back(
-        {InsertErrorCode::IdOutOfRange, std::format("id={} exceeds limit {}", id, kMaxEntities)});
+    errors.push_back({InsertErrorCode::IdOutOfRange,
+                      std::format("id={} exceeds limit {}", id, kMaxEntities),
+                      std::vector<InsertErrorArg>{id, kMaxEntities}});
   }
   if (id < relations_.size() && relation_states_[id] != LifeState::Dead) {
-    errors.push_back(
-        {InsertErrorCode::IdAlreadyInUse, std::format("id={} slot already occupied", id)});
+    errors.push_back({InsertErrorCode::IdAlreadyInUse,
+                      std::format("id={} slot already occupied", id),
+                      std::vector<InsertErrorArg>{id}});
   }
   if (!ontology_.HasRelationType(type)) {
-    errors.push_back(
-        {InsertErrorCode::UnknownType, std::format("id={} unknown type '{}'", id, type)});
+    errors.push_back({InsertErrorCode::UnknownType,
+                      std::format("id={} unknown type '{}'", id, type),
+                      std::vector<InsertErrorArg>{id, type}});
   }
   if (!HasNode(from) || !HasNode(to)) {
     errors.push_back({InsertErrorCode::UnknownEndpoint,
-                      std::format("id={} dead endpoint from={} to={}", id, from, to)});
+                      std::format("id={} dead endpoint from={} to={}", id, from, to),
+                      std::vector<InsertErrorArg>{id, from, to}});
   }
   if (HasConflictingRelation(from, to, type, std::nullopt)) {
     errors.push_back({InsertErrorCode::DuplicateRelation,
-                      std::format("id={} duplicate from={} to={} type='{}'", id, from, to, type)});
+                      std::format("id={} duplicate from={} to={} type='{}'", id, from, to, type),
+                      std::vector<InsertErrorArg>{id, from, to, type}});
   }
   if (!errors.empty()) {
     return std::unexpected(std::move(errors));
@@ -524,11 +532,16 @@ std::string Graph::FormatInsertErrors(const InsertErrors& errors) {
 
 FromSnapshotResult Graph::FromSnapshot(const GraphSnapshot& src) {
   Graph g;
+  // Collect ontology and entity errors in one pass (no fail-fast between them): take the
+  // partial ontology of valid types from the error struct and keep validating nodes/relations.
+  OntologyErrors ontology_errors;
   auto ontology = Ontology::FromSnapshot(src.ontology_node, src.ontology_relation);
-  if (!ontology) {
-    return std::unexpected(SnapshotErrors(ontology.error().begin(), ontology.error().end()));
+  if (ontology) {
+    g.ontology_ = std::move(*ontology);
+  } else {
+    g.ontology_ = std::move(ontology.error().partial);
+    ontology_errors = std::move(ontology.error().errors);
   }
-  g.ontology_ = std::move(*ontology);
 
   // Reserve by the last id without sorting: Save/SaveAs writes ascending ids (so
   // back() is max), and an unsorted hand-edited snapshot simply falls back to
@@ -542,24 +555,25 @@ FromSnapshotResult Graph::FromSnapshot(const GraphSnapshot& src) {
 
   // Nodes before relations so InsertRelation sees live endpoints; all graph
   // invariants (types, ids, sizes, positions, duplicate edges) are enforced by Insert*.
-  SnapshotErrors errors;
+  InsertErrors insert_errors;
   for (const NodeSnapshot& node : src.nodes) {
     const InsertNodeResult result =
         g.InsertNode(node.id, node.title, node.type, node.description, node.size, node.position);
     if (!result) {
-      errors.insert(errors.end(), result.error().begin(), result.error().end());
+      insert_errors.insert(insert_errors.end(), result.error().begin(), result.error().end());
     }
   }
   for (const RelationSnapshot& relation : src.relations) {
     const InsertRelationResult result = g.InsertRelation(relation.id, relation.from, relation.to,
                                                          relation.type, relation.description);
     if (!result) {
-      errors.insert(errors.end(), result.error().begin(), result.error().end());
+      insert_errors.insert(insert_errors.end(), result.error().begin(), result.error().end());
     }
   }
 
-  if (!errors.empty()) {
-    return std::unexpected(std::move(errors));
+  if (!ontology_errors.empty() || !insert_errors.empty()) {
+    return std::unexpected(
+        GraphFromSnapshotError{std::move(ontology_errors), std::move(insert_errors)});
   }
 
   g.CheckInvariants();

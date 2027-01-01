@@ -48,10 +48,10 @@ TEST_F(ControllerIoTest, OpenMissingFileReturnsNoPath) {
   ravel::app::Controller c;
   const auto res = c.Open(good_path_);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::NoPath);
 }
 
-TEST_F(ControllerIoTest, OpenGarbageFileReturnsIoError) {
+TEST_F(ControllerIoTest, OpenGarbageFileReturnsInvalidData) {
   {
     std::ofstream out(good_path_, std::ios::binary);
     out << "this is not json {{{";
@@ -59,7 +59,8 @@ TEST_F(ControllerIoTest, OpenGarbageFileReturnsIoError) {
   ravel::app::Controller c;
   const auto res = c.Open(good_path_);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+  EXPECT_FALSE(res.error().issues.empty());
 }
 
 TEST(ControllerSession, FreshControllerHasNothingToUndo) {
@@ -80,7 +81,7 @@ TEST(ControllerSession, SaveWithoutPathReturnsNoPath) {
   ravel::app::Controller c;
   const auto res = c.Save();
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::NoPath);
 }
 
 // Текущий контракт доменных проверок ядра — исключения (переход на
@@ -100,7 +101,7 @@ TEST(ControllerSession, AddNodeWithUnknownTypeThrowsThrough) {
 TEST_F(ControllerIoTest, SaveAsWritesFileReadableByStorage) {
   ravel::app::Controller c;
   const auto res = c.SaveAs(good_path_);
-  ASSERT_TRUE(res.has_value()) << "error=" << (res ? -1 : static_cast<int>(res.error()));
+  ASSERT_TRUE(res.has_value()) << "error=" << (res ? -1 : static_cast<int>(res.error().kind));
   std::ifstream in(good_path_, std::ios::binary);
   ASSERT_TRUE(in.good()) << "SaveAs не оставил файла по целевому пути";
   // Атомарность косвенно: файл цел, читается и парсится.
@@ -135,7 +136,7 @@ TEST_F(ControllerIoTest, SaveAsToMissingDirectoryReturnsIoError) {
   const fs::path no_such_dir = temp_dir_.path() / "no_such_dir" / "f.json";
   const auto res = c.SaveAs(no_such_dir);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::IoError);
   std::error_code ec;
   ASSERT_FALSE(fs::exists(no_such_dir, ec));
 }
@@ -149,14 +150,14 @@ TEST_F(ControllerIoTest, SaveAsSerializationFailureReturnsIoErrorAndRemovesTemp)
 
   const auto res = c.SaveAs(good_path_);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::IoError);
   std::error_code ec;
   EXPECT_FALSE(fs::exists(good_path_, ec));
   EXPECT_FALSE(fs::exists(good_path_.string() + ".tmp", ec));
   // Неудачный SaveAs не должен запоминать целевой путь.
   const auto save_res = c.Save();
   ASSERT_FALSE(save_res.has_value());
-  EXPECT_EQ(save_res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(save_res.error().kind, ravel::app::ControllerErrorCode::NoPath);
 }
 
 TEST_F(ControllerIoTest, SaveAsRenameFailureReturnsIoErrorAndRemovesTemp) {
@@ -167,13 +168,13 @@ TEST_F(ControllerIoTest, SaveAsRenameFailureReturnsIoErrorAndRemovesTemp) {
 
   const auto res = c.SaveAs(rename_path_);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::IoError);
   std::error_code ec;
   EXPECT_TRUE(fs::is_directory(rename_path_, ec));
   EXPECT_FALSE(fs::exists(rename_path_.string() + ".tmp", ec));
   const auto save_res = c.Save();
   ASSERT_FALSE(save_res.has_value());
-  EXPECT_EQ(save_res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(save_res.error().kind, ravel::app::ControllerErrorCode::NoPath);
 }
 
 // Протокол команд поверх загруженной сессии: Execute → Undo → Redo →
@@ -184,7 +185,7 @@ TEST_F(ControllerIoTest, CommandFlowAfterOpen) {
   ravel::app::Controller c;
   const auto open_res = c.Open(source_path_);
   ASSERT_TRUE(open_res.has_value())
-      << "open error=" << (open_res ? -1 : static_cast<int>(open_res.error()));
+      << "open error=" << (open_res ? -1 : static_cast<int>(open_res.error().kind));
   ASSERT_TRUE(c.AddNode("n", "nt").has_value());
   ASSERT_TRUE(c.AddRelation(0, 0, "rt").has_value());
   ASSERT_TRUE(c.Delete({}, {0}).has_value());
@@ -486,7 +487,7 @@ TEST_F(ControllerIoTest, OpenCanonicalizesValidAllowedCycles) {
   EXPECT_EQ(doc->allowed_cycles, (std::vector<std::vector<ravel::RelationId>>{{2, 0, 1}}));
 }
 
-TEST_F(ControllerIoTest, OpenRejectsStaleOrBrokenAllowedCyclesWithIoError) {
+TEST_F(ControllerIoTest, OpenRejectsStaleOrBrokenAllowedCyclesWithInvalidData) {
   const ravel::Graph g = MakeControllerTriangleGraph();
   for (const auto& allowed : std::vector<std::vector<std::vector<ravel::RelationId>>>{
            {{7, 8}},                // несуществующие id рёбер
@@ -503,7 +504,8 @@ TEST_F(ControllerIoTest, OpenRejectsStaleOrBrokenAllowedCyclesWithIoError) {
     ravel::app::Controller c;
     const auto res = c.Open(good_path_);
     ASSERT_FALSE(res.has_value()) << "expected Open failure for invalid allowed_cycles";
-    EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+    EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+    EXPECT_FALSE(res.error().issues.empty());
   }
 }
 

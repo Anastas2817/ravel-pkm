@@ -2,6 +2,7 @@
 
 #include "algorithms.hpp"
 #include "document_store.hpp"
+#include "issue_mapping.hpp"
 
 #include <utility>
 
@@ -21,17 +22,18 @@ Controller::~Controller() = default;
 ControllerResult Controller::Open(const std::filesystem::path& p) {
   auto loaded = store_->Load(p);
   if (!loaded) {
-    return std::unexpected(loaded.error() == StoreError::NotFound ? ControllerError::NoPath
-                                                                  : ControllerError::IoError);
+    return std::unexpected(MapLoadStoreError(loaded.error()));
   }
 
   auto graph = ravel::Graph::FromSnapshot(loaded->snapshot);
   if (!graph) {
-    return std::unexpected(ControllerError::DomainError);
+    return std::unexpected(
+        ControllerErrorInfo{ControllerErrorCode::InvalidData, MapSnapshotIssues(graph.error())});
   }
   auto cycles = ravel::AllowedCycles::FromCycles(*graph, std::move(loaded->allowed_cycles));
   if (!cycles) {
-    return std::unexpected(ControllerError::IoError);
+    return std::unexpected(
+        ControllerErrorInfo{ControllerErrorCode::InvalidData, MapCycleIssues(cycles.error())});
   }
 
   SessionState next;
@@ -47,7 +49,7 @@ ControllerResult Controller::Open(const std::filesystem::path& p) {
 
 ControllerResult Controller::Save() {
   if (s_.file_path == std::nullopt) {
-    return std::unexpected(ControllerError::NoPath);
+    return std::unexpected(ControllerErrorInfo{ControllerErrorCode::NoPath, {}});
   }
 
   return SaveAs(s_.file_path.value());
@@ -56,8 +58,9 @@ ControllerResult Controller::Save() {
 ControllerResult Controller::SaveAs(std::filesystem::path p) {
   const ravel::storage::FileDoc src{.snapshot = s_.g.ToSnapshot(),
                                     .allowed_cycles = s_.allowed_cycles.Cycles(s_.g)};
-  if (!store_->SaveAtomic(p, src).has_value()) {
-    return std::unexpected(ControllerError::IoError);
+  auto saved = store_->SaveAtomic(p, src);
+  if (!saved.has_value()) {
+    return std::unexpected(MapSaveStoreError(saved.error()));
   }
 
   s_.file_path = std::move(p);

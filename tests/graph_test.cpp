@@ -184,10 +184,12 @@ TEST(OntologyFromSnapshot, AccumulatesInvalidTypesWithoutThrowing) {
   };
   const auto res = ravel::Ontology::FromSnapshot(nodes, rels);
   ASSERT_FALSE(res.has_value());
-  ASSERT_EQ(res.error().size(), 3u);
-  EXPECT_EQ(res.error()[0].code, ravel::OntologyErrorCode::InvalidColor);
-  EXPECT_EQ(res.error()[1].code, ravel::OntologyErrorCode::InvalidShape);
-  EXPECT_EQ(res.error()[2].code, ravel::OntologyErrorCode::InvalidArrow);
+  ASSERT_EQ(res.error().errors.size(), 3u);
+  EXPECT_EQ(res.error().errors[0].code, ravel::OntologyErrorCode::InvalidColor);
+  EXPECT_EQ(res.error().errors[1].code, ravel::OntologyErrorCode::InvalidShape);
+  EXPECT_EQ(res.error().errors[2].code, ravel::OntologyErrorCode::InvalidArrow);
+  EXPECT_TRUE(res.error().partial.HasRelationType("ok_arrow"));
+  EXPECT_FALSE(res.error().partial.HasNodeType("bad_color"));
 }
 
 TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
@@ -1037,11 +1039,11 @@ void ExpectSnapshotError(const GraphSnapshot& src, const char* expected_context)
   const auto result = Graph::FromSnapshot(src);
   ASSERT_FALSE(result.has_value());
   ASSERT_FALSE(result.error().empty());
-  const bool found = std::ranges::any_of(result.error(), [&](const auto& err) {
-    const std::string& ctx =
-        std::visit([](const auto& e) -> const std::string& { return e.context; }, err);
-    return ctx.find(expected_context) != std::string::npos;
-  });
+  const auto has_ctx = [&](const auto& list) {
+    return std::ranges::any_of(
+        list, [&](const auto& e) { return e.context.find(expected_context) != std::string::npos; });
+  };
+  const bool found = has_ctx(result.error().ontology) || has_ctx(result.error().insert);
   EXPECT_TRUE(found);
 }
 
@@ -1209,6 +1211,24 @@ TEST(GraphFromSnapshot, InvalidNodeTypeDefinitionsRejected) {
 
   src.ontology_node["nt"] = ravel::NodeTypeSnapshot{"#112233", "invalid", "#445566"};
   EXPECT_FALSE(Graph::FromSnapshot(src).has_value());
+}
+
+TEST(GraphFromSnapshot, CombinesOntologyAndEntityErrorsRootFirst) {
+  GraphSnapshot src;
+  src.ontology_node.emplace("nt", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"});
+  src.ontology_node.emplace("bad_color", ravel::NodeTypeSnapshot{"red", "rect", "#445566"});
+  src.nodes.emplace_back(10, "UsesBrokenType", "bad_color");
+  src.nodes.emplace_back(11, "BadSize", "nt");
+  src.nodes.back().size = -1.0;
+
+  const auto res = Graph::FromSnapshot(src);
+  ASSERT_FALSE(res.has_value());
+  // 1 ontology InvalidColor + UnknownType for node 10 (skipped type) + InvalidSize for node 11.
+  ASSERT_EQ(res.error().ontology.size(), 1u);
+  EXPECT_EQ(res.error().ontology[0].code, ravel::OntologyErrorCode::InvalidColor);
+  ASSERT_EQ(res.error().insert.size(), 2u);
+  EXPECT_EQ(res.error().insert[0].code, ravel::InsertErrorCode::UnknownType);
+  EXPECT_EQ(res.error().insert[1].code, ravel::InsertErrorCode::InvalidSize);
 }
 
 TEST(GraphFromSnapshot, VisuallyIdenticalOntologyTypesRejected) {

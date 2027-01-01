@@ -6,6 +6,8 @@
 #include "add_node_type_dialog.hpp"
 #include "add_relation_dialog.hpp"
 #include "canvas_view.hpp"
+#include "controller.hpp"
+#include "error_text.hpp"
 #include "firefly.hpp"
 #include "node_item.hpp"
 #include "open_node_dialog.hpp"
@@ -23,8 +25,10 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QWheelEvent>
 #include <QtTest>
+#include <fstream>
 
 namespace {
 
@@ -57,6 +61,9 @@ class RavelUiTests : public QObject {
   void FireFlyClickInvokesCallback();
   void CanvasViewZoomAndDoubleClick();
   void CanvasViewZoomLimitsAndScrolling();
+  void ErrorTextFormatsAllIssueCodes();
+  void BrokenFilesProduceReadableControllerErrors();
+  void MultiErrorFileShowsAllIssuesCorrectly();
 };
 
 void RavelUiTests::AddNodeDialogAcceptsInput() {
@@ -329,6 +336,224 @@ void RavelUiTests::CanvasViewZoomLimitsAndScrolling() {
   QApplication::sendEvent(view.viewport(), &scroll);
   QCOMPARE(view.verticalScrollBar()->value(), 220);
   QVERIFY(scroll.isAccepted());
+}
+
+void RavelUiTests::ErrorTextFormatsAllIssueCodes() {
+  using ravel::app::ControllerErrorCode;
+  using ravel::app::ControllerErrorInfo;
+  using ravel::app::ControllerIssue;
+  using ravel::app::IssueCode;
+  const auto u = [](std::uint64_t v) { return ravel::app::IssueArg(v); };
+  const auto d = [](double v) { return ravel::app::IssueArg(v); };
+  const auto s = [](const char* v) { return ravel::app::IssueArg(std::string(v)); };
+  const std::vector<std::uint64_t> ids{2, 5, 9};
+
+  const std::vector<ControllerIssue> samples{
+      {IssueCode::NonObject, {s("root"), s("array")}},
+      {IssueCode::UnknownKey, {s("root"), s("extra")}},
+      {IssueCode::NonArray, {s("nodes"), s("object")}},
+      {IssueCode::WrongFieldType, {s("size"), s("number"), s("string")}},
+      {IssueCode::MissingKey, {s("node[0]"), s("title")}},
+      {IssueCode::InvalidFormatVersion, {u(4), s("3")}},
+      {IssueCode::RepeatedTypeName, {s("node_types[1]"), s("model")}},
+      {IssueCode::ParseError, {s("parse error at byte 12")}},
+      {IssueCode::OutputFailed, {}},
+      {IssueCode::InvalidUTF8, {}},
+      {IssueCode::InputFailed, {}},
+      {IssueCode::NameAlreadyExists, {s("model")}},
+      {IssueCode::InvalidColor, {s("model"), s("#ZZZZZZ")}},
+      {IssueCode::InvalidShape, {s("model"), s("hexagon")}},
+      {IssueCode::InvalidArrow, {s("uses"), s("99")}},
+      {IssueCode::VisuallyIdentical,
+       {s("model2"), s("model"), s("#112233"), s("rect"), s("solid"), u(0)}},
+      {IssueCode::VisuallyIdentical, {s("r2"), s("r1"), s("#112233"), s("arrow"), u(1), u(1)}},
+      {IssueCode::IdOutOfRange, {u(999), u(100)}},
+      {IssueCode::IdAlreadyInUse, {u(3)}},
+      {IssueCode::UnknownType, {u(1), s("ghost")}},
+      {IssueCode::InvalidSize, {u(1), d(-2.0)}},
+      {IssueCode::InvalidPosition, {u(1), d(0.5), d(-1.25)}},
+      {IssueCode::UnknownEndpoint, {u(4), u(1), u(9)}},
+      {IssueCode::DuplicateRelation, {u(4), u(1), u(2), s("uses")}},
+      {IssueCode::InvalidCycle, {ravel::app::IssueArg(ids)}},
+      {IssueCode::DuplicateCycle, {ravel::app::IssueArg(ids)}},
+      {IssueCode::Unknown, {}},
+  };
+
+  for (const ControllerIssue& issue : samples) {
+    const QString text = ravel::ui::FormatControllerIssue(issue);
+    QVERIFY2(!text.isEmpty(), "empty formatted issue text");
+    for (int n = 1; n <= 6; ++n) {
+      const QString placeholder = QStringLiteral("%") + QString::number(n);
+      QVERIFY2(!text.contains(placeholder), qPrintable(text));
+    }
+  }
+
+  const ControllerErrorInfo withMany{ControllerErrorCode::InvalidData,
+                                     std::vector<ControllerIssue>(10, samples.front())};
+  const QString summary = ravel::ui::FormatControllerError(withMany);
+  QVERIFY(summary.contains(QString::fromUtf8("и ещё 2")));
+  const QString noPath = ravel::ui::FormatControllerError({ControllerErrorCode::NoPath, {}});
+  QVERIFY(!noPath.isEmpty());
+  QVERIFY(!noPath.contains(QLatin1Char('\n')));
+}
+
+void RavelUiTests::BrokenFilesProduceReadableControllerErrors() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString dir_path = dir.path();
+  auto writeFile = [](const QString& path, const std::string& content) {
+    std::ofstream out(path.toStdString(), std::ios::binary);
+    out << content;
+    return out.good();
+  };
+  const auto checkReadable = [](const ravel::app::ControllerErrorInfo& err,
+                                const QString& expected_fragment) {
+    const QString text = ravel::ui::FormatControllerError(err);
+    QVERIFY2(!text.isEmpty(), "empty controller error text");
+    for (int n = 1; n <= 6; ++n) {
+      QVERIFY2(!text.contains(QStringLiteral("%") + QString::number(n)), qPrintable(text));
+    }
+    if (!expected_fragment.isEmpty()) {
+      QVERIFY2(text.contains(expected_fragment), qPrintable(text));
+    }
+  };
+
+  // 1. Синтаксически битый JSON: ошибка парсера доходит до текста в UI.
+  {
+    const QString path = dir_path + "/broken_json.json";
+    QVERIFY(writeFile(path, "{ broken json"));
+    ravel::app::Controller c;
+    const auto res = c.Open(path.toStdString());
+    QVERIFY(!res.has_value());
+    QCOMPARE(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+    checkReadable(res.error(), QStringLiteral("JSON"));
+  }
+
+  // 2. Схема валидна, но тип узла неизвестен онтологии: сработал Graph::FromSnapshot.
+  {
+    const QString path = dir_path + "/unknown_type.json";
+    const std::string json =
+        R"({"format_version":4,"node_types":[{"name":"nt","color":"#112233","shape":"rect","frame_color":"#445566"}],"relation_types":[],"nodes":[{"id":7,"title":"A","type":"ghost","position":{"x":0,"y":0}}],"relations":[],"allowed_cycles":[]})";
+    QVERIFY(writeFile(path, json));
+    ravel::app::Controller c;
+    const auto res = c.Open(path.toStdString());
+    QVERIFY(!res.has_value());
+    QCOMPARE(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+    checkReadable(res.error(), QStringLiteral("ghost"));
+  }
+
+  // 3. Недопустимый размер узла: double-аргумент (-2.5) попадает в сообщение.
+  {
+    const QString path = dir_path + "/bad_size.json";
+    const std::string json =
+        R"({"format_version":4,"node_types":[{"name":"nt","color":"#112233","shape":"rect","frame_color":"#445566"}],"relation_types":[],"nodes":[{"id":7,"title":"A","type":"nt","size":-2.5,"position":{"x":0,"y":0}}],"relations":[],"allowed_cycles":[]})";
+    QVERIFY(writeFile(path, json));
+    ravel::app::Controller c;
+    const auto res = c.Open(path.toStdString());
+    QVERIFY(!res.has_value());
+    checkReadable(res.error(), QStringLiteral("-2.5"));
+  }
+
+  // 4. Протухший id в allowed_cycles: ручная правка JSON даёт текст с id ребра.
+  {
+    const QString path = dir_path + "/stale_cycle.json";
+    const std::string json =
+        R"({"format_version":4,"node_types":[{"name":"nt","color":"#112233","shape":"rect","frame_color":"#445566"}],"relation_types":[],"nodes":[],"relations":[],"allowed_cycles":[[999]]})";
+    QVERIFY(writeFile(path, json));
+    ravel::app::Controller c;
+    const auto res = c.Open(path.toStdString());
+    QVERIFY(!res.has_value());
+    QCOMPARE(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+    checkReadable(res.error(), QStringLiteral("999"));
+  }
+
+  // 5. Несуществующий путь: сообщение о файле без лишних строк проблем.
+  {
+    ravel::app::Controller c;
+    const auto res = c.Open(dir_path.toStdString() + "/missing.json");
+    QVERIFY(!res.has_value());
+    QCOMPARE(res.error().kind, ravel::app::ControllerErrorCode::NoPath);
+    checkReadable(res.error(), QString());
+  }
+}
+
+void RavelUiTests::MultiErrorFileShowsAllIssuesCorrectly() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString path = dir.path() + "/multi_error.json";
+  // Одна ошибка онтологии (#ZZZZZZ у bad_color) и 4 ошибки узлов/рёбер: FromSnapshot собирает
+  // их все за один проход и ставит ошибки онтологии первыми (причины перед последствиями).
+  const std::string json =
+      R"({"format_version":4,"node_types":[{"name":"nt","color":"#112233","shape":"rect","frame_color":"#445566"},{"name":"bad_color","color":"#ZZZZZZ","shape":"rect","frame_color":"#445566"}],"relation_types":[{"name":"rt","color":"#112233","arrow":"solid","symmetric":false,"transitive":false}],"nodes":[{"id":1,"title":"Root","type":"nt","position":{"x":0,"y":0}},{"id":111,"title":"A","type":"ghost_alpha","position":{"x":0,"y":0}},{"id":222,"title":"B","type":"nt","size":-7.5,"position":{"x":0,"y":0}},{"id":333,"title":"C","type":"nt","position":{"x":0,"y":0}},{"id":333,"title":"D","type":"nt","position":{"x":1,"y":1}}],"relations":[{"id":444,"from":1,"to":888,"type":"rt"}],"allowed_cycles":[]})";
+  {
+    std::ofstream out(path.toStdString(), std::ios::binary);
+    out << json;
+  }
+
+  ravel::app::Controller c;
+  const auto res = c.Open(path.toStdString());
+  QVERIFY(!res.has_value());
+  QCOMPARE(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+  QCOMPARE(res.error().issues.size(), std::size_t{5});
+  // Первая проблема — корневая ошибка онтологии, а не каскадный UnknownType узла.
+  QCOMPARE(res.error().issues.front().code, ravel::app::IssueCode::InvalidColor);
+
+  struct Expected {
+    ravel::app::IssueCode code;
+    const char* own1;
+    const char* own2;
+  };
+  const std::vector<Expected> expected{
+      {ravel::app::IssueCode::InvalidColor, "bad_color", "#ZZZZZZ"},
+      {ravel::app::IssueCode::UnknownType, "111", "ghost_alpha"},
+      {ravel::app::IssueCode::InvalidSize, "222", "-7.5"},
+      {ravel::app::IssueCode::IdAlreadyInUse, "333", ""},
+      {ravel::app::IssueCode::UnknownEndpoint, "444", "888"},
+  };
+
+  const QString full_text = ravel::ui::FormatControllerError(res.error());
+  for (int n = 1; n <= 6; ++n) {
+    QVERIFY(!full_text.contains(QStringLiteral("%") + QString::number(n)));
+  }
+
+  for (const Expected& exp : expected) {
+    const ravel::app::ControllerIssue* found = nullptr;
+    for (const auto& issue : res.error().issues) {
+      if (issue.code == exp.code) {
+        found = &issue;
+      }
+    }
+    QVERIFY(found != nullptr);
+    const QString line = ravel::ui::FormatControllerIssue(*found);
+    QVERIFY2(line.contains(QString::fromUtf8(exp.own1)), qPrintable(line));
+    if (exp.own2[0] != '\0') {
+      QVERIFY2(line.contains(QString::fromUtf8(exp.own2)), qPrintable(line));
+    }
+    // Полная строка именно этой ошибки (а не только отдельные подстроки) присутствует в сводке.
+    QVERIFY2(full_text.contains(line), qPrintable(full_text));
+  }
+
+  // Проверка отсутствия перекрёстной склейки аргументов разных ошибок.
+  for (const auto& issue : res.error().issues) {
+    const QString line = ravel::ui::FormatControllerIssue(issue);
+    if (issue.code == ravel::app::IssueCode::UnknownType) {
+      QVERIFY(!line.contains(QStringLiteral("222")));
+      QVERIFY(!line.contains(QStringLiteral("-7.5")));
+      QVERIFY(!line.contains(QStringLiteral("888")));
+    }
+    if (issue.code == ravel::app::IssueCode::InvalidSize) {
+      QVERIFY(!line.contains(QStringLiteral("ghost_alpha")));
+      QVERIFY(!line.contains(QStringLiteral("888")));
+    }
+    if (issue.code == ravel::app::IssueCode::IdAlreadyInUse) {
+      QVERIFY(!line.contains(QStringLiteral("-7.5")));
+      QVERIFY(!line.contains(QStringLiteral("888")));
+    }
+    if (issue.code == ravel::app::IssueCode::UnknownEndpoint) {
+      QVERIFY(!line.contains(QStringLiteral("ghost_alpha")));
+      QVERIFY(!line.contains(QStringLiteral("-7.5")));
+    }
+  }
 }
 
 }  // namespace

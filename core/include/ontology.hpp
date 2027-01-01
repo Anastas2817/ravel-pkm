@@ -9,6 +9,7 @@
 #include <expected>
 #include <map>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace ravel {
@@ -22,13 +23,22 @@ enum class OntologyErrorCode : std::uint8_t {
   VisuallyIdentical
 };
 
-/// One ontology validation failure; context holds the underlying diagnostic message.
+/// One ontology validation failure; context is for DomainError text, args for UI.
+/// args by code: NameAlreadyExists(name); InvalidColor(name,color);
+/// InvalidShape/InvalidArrow(name,value);
+/// VisuallyIdentical(name,existing,color,shape_or_arrow,frame_or_sym_flag,is_relation_0_or_1).
+/// Structured argument of an OntologyError: uint64 (flags) or string only.
+using OntologyErrorArg = std::variant<std::uint64_t, std::string>;
+
 struct OntologyError {
   OntologyErrorCode code;
   std::string context;
+  std::vector<OntologyErrorArg> args;
 };
 
 using OntologyErrors = std::vector<OntologyError>;
+
+struct OntologyFromSnapshotError;
 
 /// Visual attributes of a node type; color and frame_color are uppercase "#RRGGBB".
 struct NodeType {
@@ -67,8 +77,9 @@ class Ontology {
   }
 
   /// Builds an ontology or collects one error per invalid type (bad_alloc is not caught).
-  /// Invalid types are skipped, so later types are still validated.
-  [[nodiscard]] static std::expected<Ontology, OntologyErrors> FromSnapshot(
+  /// Invalid types are skipped, so later types are still validated; on failure the partial
+  /// dictionary of valid types is returned inside OntologyFromSnapshotError::partial.
+  [[nodiscard]] static std::expected<Ontology, OntologyFromSnapshotError> FromSnapshot(
       const NodeTypeSnapshots& ontology_node, const RelationTypeSnapshots& ontology_relation);
 
   /// Delegate over InsertNodeType.
@@ -121,6 +132,12 @@ class Ontology {
 
   NodeTypes ontology_node_;
   RelationTypes ontology_relation_;
+};
+
+/// Error of Ontology::FromSnapshot: partial ontology (valid types only) + collected errors.
+struct OntologyFromSnapshotError {
+  Ontology partial;
+  OntologyErrors errors;
 };
 
 }  // namespace ravel

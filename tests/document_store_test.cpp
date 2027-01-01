@@ -5,7 +5,9 @@
 #include "controller.hpp"
 #include "temp_dir.hpp"
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -37,23 +39,23 @@ class FakeDocumentStore final : public ravel::app::IDocumentStore {
   std::optional<ravel::app::StoreError> load_error;
   std::optional<ravel::app::StoreError> save_error;
 
-  std::expected<ravel::storage::FileDoc, ravel::app::StoreError> Load(
+  std::expected<ravel::storage::FileDoc, ravel::app::StoreErrorInfo> Load(
       const fs::path& path) override {
     if (load_error) {
-      return std::unexpected(*load_error);
+      return std::unexpected(ravel::app::StoreErrorInfo{*load_error, {}});
     }
     const auto it = files.find(path);
     if (it == files.end()) {
-      return std::unexpected(ravel::app::StoreError::NotFound);
+      return std::unexpected(ravel::app::StoreErrorInfo{ravel::app::StoreError::NotFound, {}});
     }
     return it->second;
   }
 
-  std::expected<void, ravel::app::StoreError> SaveAtomic(
+  std::expected<void, ravel::app::StoreErrorInfo> SaveAtomic(
       const fs::path& path, const ravel::storage::FileDoc& doc) override {
     save_calls.push_back(path);
     if (save_error) {
-      return std::unexpected(*save_error);
+      return std::unexpected(ravel::app::StoreErrorInfo{*save_error, {}});
     }
     // Модель атомарной публикации: содержимое меняется только при успехе.
     files[path] = doc;
@@ -68,7 +70,7 @@ TEST(FakeDocumentStoreController, OpenMissingInFakeReturnsNoPath) {
 
   const auto res = c.Open(fs::path{"missing.json"});
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::NoPath);
   EXPECT_TRUE(raw->save_calls.empty());
 }
 
@@ -88,7 +90,7 @@ TEST(FakeDocumentStoreController, OpenLoadFailureKeepsCurrentSessionUntouched) {
   raw->load_error = ravel::app::StoreError::LoadFailed;
   const auto res = c.Open(second);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::IoError);
   EXPECT_EQ(c.Nodes().size(), 2u);
   ASSERT_TRUE(c.Undo().has_value());  // летопись прежней сессии не сброшена
   EXPECT_EQ(c.Nodes().size(), 1u);
@@ -101,7 +103,7 @@ TEST(FakeDocumentStoreController, SaveWithoutPathDoesNotCallStore) {
 
   const auto res = c.Save();
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::NoPath);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::NoPath);
   EXPECT_TRUE(raw->save_calls.empty());
 }
 
@@ -119,7 +121,7 @@ TEST(FakeDocumentStoreController, SaveAsFailureKeepsOldSessionPathAndStoreUnchan
   fake_ptr->save_error = ravel::app::StoreError::SaveFailed;
   const auto failed = c.SaveAs(p2);
   ASSERT_FALSE(failed.has_value());
-  EXPECT_EQ(failed.error(), ravel::app::ControllerError::IoError);
+  EXPECT_EQ(failed.error().kind, ravel::app::ControllerErrorCode::IoError);
   EXPECT_FALSE(fake_ptr->files.contains(p2));
 
   // Обычный Save идёт по старому file_path (p1), а не по провалившемуся p2.
@@ -145,7 +147,7 @@ TEST(FakeDocumentStoreController, DomainFailureInFromSnapshotKeepsSessionAndUndo
 
   const auto res = c.Open(domain_bad);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::ControllerError::DomainError);
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
   ASSERT_EQ(c.Nodes().size(), 1u);
 }
 
@@ -189,7 +191,7 @@ TEST(JsonFileDocumentStoreTest, MissingParentDirectoryFailsWithoutCreatingFiles)
 
   const auto res = store.SaveAtomic(target, MakeFileDoc(1));
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::StoreError::SaveFailed);
+  EXPECT_EQ(res.error().kind, ravel::app::StoreError::SaveFailed);
   EXPECT_FALSE(fs::exists(target));
   EXPECT_FALSE(fs::exists(target.string() + ".tmp"));
 }
@@ -202,7 +204,7 @@ TEST(JsonFileDocumentStoreTest, RenameToExistingDirectoryFailsAndRemovesTemp) {
 
   const auto res = store.SaveAtomic(target, MakeFileDoc(1));
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::StoreError::SaveFailed);
+  EXPECT_EQ(res.error().kind, ravel::app::StoreError::SaveFailed);
   EXPECT_TRUE(fs::is_directory(target));
   EXPECT_FALSE(fs::exists(target.string() + ".tmp"));
 }
@@ -216,9 +218,75 @@ TEST(JsonFileDocumentStoreTest, InvalidUtf8FailsWithoutLeavingTargetOrTemp) {
 
   const auto res = store.SaveAtomic(p, doc);
   ASSERT_FALSE(res.has_value());
-  EXPECT_EQ(res.error(), ravel::app::StoreError::SaveFailed);
+  EXPECT_EQ(res.error().kind, ravel::app::StoreError::SaveFailed);
   EXPECT_FALSE(fs::exists(p));
   EXPECT_FALSE(fs::exists(p.string() + ".tmp"));
+}
+
+TEST(FakeDocumentStoreController, PermissionDeniedFromStoreMapsToDedicatedCode) {
+  auto fake = std::make_unique<FakeDocumentStore>();
+  FakeDocumentStore* raw = fake.get();
+  const fs::path p{"locked.json"};
+  raw->files[p] = MakeFileDoc(1);
+
+  ravel::app::Controller c(std::move(fake));
+  ASSERT_TRUE(c.Open(p).has_value());
+
+  raw->load_error = ravel::app::StoreError::PermissionDenied;
+  const auto open_res = c.Open(p);
+  ASSERT_FALSE(open_res.has_value());
+  EXPECT_EQ(open_res.error().kind, ravel::app::ControllerErrorCode::PermissionDenied);
+  EXPECT_EQ(c.Nodes().size(), 1u);
+
+  raw->load_error.reset();
+  raw->save_error = ravel::app::StoreError::PermissionDenied;
+  const auto save_res = c.SaveAs(fs::path{"locked_copy.json"});
+  ASSERT_FALSE(save_res.has_value());
+  EXPECT_EQ(save_res.error().kind, ravel::app::ControllerErrorCode::PermissionDenied);
+}
+
+TEST(FakeDocumentStoreController, DomainIssuesCarryStructuredArgsWithoutContextParsing) {
+  auto fake = std::make_unique<FakeDocumentStore>();
+  FakeDocumentStore* raw = fake.get();
+  const fs::path p{"bad_size.json"};
+  auto doc = MakeFileDoc(1);
+  doc.snapshot.nodes[0].size = -2.0;
+  raw->files[p] = doc;
+
+  ravel::app::Controller c(std::move(fake));
+  const auto res = c.Open(p);
+  ASSERT_FALSE(res.has_value());
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+  const auto it = std::ranges::find_if(res.error().issues, [](const auto& i) {
+    return i.code == ravel::app::IssueCode::InvalidSize;
+  });
+  ASSERT_NE(it, res.error().issues.end());
+  ASSERT_EQ(it->args.size(), 2u);
+  EXPECT_EQ(std::get<std::uint64_t>(it->args[0]), 0u);
+  EXPECT_DOUBLE_EQ(std::get<double>(it->args[1]), -2.0);
+}
+
+TEST(JsonFileDocumentStoreTest, GarbageJsonYieldsParseErrorArgsAndInvalidData) {
+  ravel::tests::TempDir dir;
+  const fs::path p = dir.path() / "garbage.json";
+  {
+    std::ofstream out(p, std::ios::binary);
+    out << "{ broken json";
+  }
+  ravel::app::JsonFileDocumentStore store;
+  const auto loaded = store.Load(p);
+  ASSERT_FALSE(loaded.has_value());
+  EXPECT_EQ(loaded.error().kind, ravel::app::StoreError::LoadFailed);
+  ASSERT_FALSE(loaded.error().errors.empty());
+  EXPECT_EQ(loaded.error().errors.front().code, ravel::storage::StorageErrorCode::ParseError);
+  EXPECT_FALSE(loaded.error().errors.front().args.empty());
+
+  ravel::app::Controller c;
+  const auto res = c.Open(p);
+  ASSERT_FALSE(res.has_value());
+  EXPECT_EQ(res.error().kind, ravel::app::ControllerErrorCode::InvalidData);
+  ASSERT_FALSE(res.error().issues.empty());
+  EXPECT_EQ(res.error().issues.front().code, ravel::app::IssueCode::ParseError);
 }
 
 }  // namespace

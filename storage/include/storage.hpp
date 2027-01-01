@@ -8,6 +8,7 @@
 #include <istream>
 #include <ostream>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace ravel::storage {
@@ -32,9 +33,17 @@ enum class StorageErrorCode : std::uint8_t {
   InputFailed,
 };
 
+/// Positional structured argument for UI messages (see StorageErrorCode layouts).
+using StorageErrorArg = std::variant<std::uint64_t, std::string>;
+
+/// Format/schema error; context is a debug detail, args feeds localized formatting.
+/// args by code: NonObject/UnknownKey/NonArray/RepeatedTypeName(path, extra), WrongFieldType(path,
+/// expected, actual), MissingKey(object_path, key), InvalidFormatVersion(expected_version,
+/// actual_text), ParseError(detail), OutputFailed/InvalidUTF8/InputFailed().
 struct StorageError {
   StorageErrorCode code;
   std::string context;
+  std::vector<StorageErrorArg> args;
 };
 
 using LoadResult = std::expected<FileDoc, std::vector<StorageError>>;
