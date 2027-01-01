@@ -192,6 +192,28 @@ TEST(OntologyFromSnapshot, AccumulatesInvalidTypesWithoutThrowing) {
   EXPECT_FALSE(res.error().partial.HasNodeType("bad_color"));
 }
 
+TEST(OntologyFromSnapshot, VisualDuplicatesUseDistinctCodesAndFiveArgs) {
+  const ravel::NodeTypeSnapshots nodes{
+      {"a", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"}},
+      {"b", ravel::NodeTypeSnapshot{"#112233", "rect", "#445566"}},
+  };
+  const ravel::RelationTypeSnapshots rels{
+      {"r1", ravel::RelationTypeSnapshot{"#112233", "solid", true, false}},
+      {"r2", ravel::RelationTypeSnapshot{"#112233", "solid", true, true}},
+  };
+  const auto res = ravel::Ontology::FromSnapshot(nodes, rels);
+  ASSERT_FALSE(res.has_value());
+  ASSERT_EQ(res.error().errors.size(), 2u);
+  const auto& node_err = res.error().errors[0];
+  EXPECT_EQ(node_err.code, ravel::OntologyErrorCode::VisuallyIdenticalNode);
+  EXPECT_EQ(node_err.args.size(), 5u);
+  EXPECT_EQ(std::get<std::string>(node_err.args[4]), "#445566");
+  const auto& rel_err = res.error().errors[1];
+  EXPECT_EQ(rel_err.code, ravel::OntologyErrorCode::VisuallyIdenticalRelation);
+  ASSERT_EQ(rel_err.args.size(), 5u);
+  EXPECT_EQ(std::get<std::uint64_t>(rel_err.args[4]), 1u);
+}
+
 TEST(GraphFromSnapshot, ValidGraphWithCorrectInvariantsAndHoles) {
   GraphSnapshot src;
 

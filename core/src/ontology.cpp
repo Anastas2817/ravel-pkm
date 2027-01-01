@@ -120,12 +120,12 @@ std::expected<void, OntologyErrors> Ontology::InsertNodeType(std::string name, s
     for (const auto& [existing_name, type] : ontology_node_) {
       if (type.color == norm_color && type.shape == shape && type.frame_color == norm_frame) {
         errors.push_back(
-            {OntologyErrorCode::VisuallyIdentical,
+            {OntologyErrorCode::VisuallyIdenticalNode,
              std::format("name='{}' visually identical to existing NodeType '{}' (color='{}', "
                          "shape='{}', frame_color='{}')",
                          name, existing_name, norm_color, shape_name, norm_frame),
-             std::vector<OntologyErrorArg>{name, existing_name, norm_color, shape_name, norm_frame,
-                                           std::uint64_t{0}}});
+             std::vector<OntologyErrorArg>{name, existing_name, norm_color, shape_name,
+                                           norm_frame}});
       }
     }
   }
@@ -169,13 +169,12 @@ std::expected<void, OntologyErrors> Ontology::InsertRelationType(std::string nam
   if (!arrow_name.empty() && color_ok) {
     for (const auto& [existing_name, type] : ontology_relation_) {
       if (type.color == norm_color && type.arrow == arrow && type.symmetric == symmetric) {
-        errors.push_back({OntologyErrorCode::VisuallyIdentical,
+        errors.push_back({OntologyErrorCode::VisuallyIdenticalRelation,
                           std::format("name='{}' visually identical to existing RelationType '{}' "
                                       "(color='{}', arrow='{}', symmetric={})",
                                       name, existing_name, norm_color, arrow_name, symmetric),
                           std::vector<OntologyErrorArg>{name, existing_name, norm_color, arrow_name,
-                                                        static_cast<std::uint64_t>(symmetric),
-                                                        std::uint64_t{1}}});
+                                                        static_cast<std::uint64_t>(symmetric)}});
       }
     }
   }

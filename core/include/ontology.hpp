@@ -20,13 +20,15 @@ enum class OntologyErrorCode : std::uint8_t {
   InvalidColor,
   InvalidShape,
   InvalidArrow,
-  VisuallyIdentical
+  VisuallyIdenticalNode,
+  VisuallyIdenticalRelation
 };
 
 /// One ontology validation failure; context is for DomainError text, args for UI.
 /// args by code: NameAlreadyExists(name); InvalidColor(name,color);
 /// InvalidShape/InvalidArrow(name,value);
-/// VisuallyIdentical(name,existing,color,shape_or_arrow,frame_or_sym_flag,is_relation_0_or_1).
+/// VisuallyIdenticalNode(name,existing,color,shape,frame_color);
+/// VisuallyIdenticalRelation(name,existing,color,arrow,symmetric_0_or_1).
 /// Structured argument of an OntologyError: uint64 (flags) or string only.
 using OntologyErrorArg = std::variant<std::uint64_t, std::string>;
 

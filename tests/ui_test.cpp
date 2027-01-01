@@ -364,9 +364,9 @@ void RavelUiTests::ErrorTextFormatsAllIssueCodes() {
       {IssueCode::InvalidColor, {s("model"), s("#ZZZZZZ")}},
       {IssueCode::InvalidShape, {s("model"), s("hexagon")}},
       {IssueCode::InvalidArrow, {s("uses"), s("99")}},
-      {IssueCode::VisuallyIdentical,
-       {s("model2"), s("model"), s("#112233"), s("rect"), s("solid"), u(0)}},
-      {IssueCode::VisuallyIdentical, {s("r2"), s("r1"), s("#112233"), s("arrow"), u(1), u(1)}},
+      {IssueCode::VisuallyIdenticalNode,
+       {s("model2"), s("model"), s("#112233"), s("rect"), s("#445566")}},
+      {IssueCode::VisuallyIdenticalRelation, {s("r2"), s("r1"), s("#112233"), s("arrow"), u(1)}},
       {IssueCode::IdOutOfRange, {u(999), u(100)}},
       {IssueCode::IdAlreadyInUse, {u(3)}},
       {IssueCode::UnknownType, {u(1), s("ghost")}},
@@ -378,6 +378,9 @@ void RavelUiTests::ErrorTextFormatsAllIssueCodes() {
       {IssueCode::DuplicateCycle, {ravel::app::IssueArg(ids)}},
       {IssueCode::Unknown, {}},
   };
+
+  QVERIFY(ravel::ui::FormatControllerIssue(samples[15]).contains(QString::fromUtf8("Тип узла")));
+  QVERIFY(ravel::ui::FormatControllerIssue(samples[16]).contains(QString::fromUtf8("Тип связи")));
 
   for (const ControllerIssue& issue : samples) {
     const QString text = ravel::ui::FormatControllerIssue(issue);

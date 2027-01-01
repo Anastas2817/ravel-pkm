@@ -45,8 +45,10 @@ IssueCode MapCode(ravel::OntologyErrorCode c) {
       return IssueCode::InvalidShape;
     case ravel::OntologyErrorCode::InvalidArrow:
       return IssueCode::InvalidArrow;
-    case ravel::OntologyErrorCode::VisuallyIdentical:
-      return IssueCode::VisuallyIdentical;
+    case ravel::OntologyErrorCode::VisuallyIdenticalNode:
+      return IssueCode::VisuallyIdenticalNode;
+    case ravel::OntologyErrorCode::VisuallyIdenticalRelation:
+      return IssueCode::VisuallyIdenticalRelation;
   }
   return IssueCode::Unknown;
 }

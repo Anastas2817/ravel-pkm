@@ -27,8 +27,10 @@ using IssueArg = std::variant<std::uint64_t, double, std::string, std::vector<st
 /// NonObject/UnknownKey/NonArray/MissingKey/RepeatedTypeName: S,S; WrongFieldType: S,S,S;
 /// InvalidFormatVersion: U(expected),S(actual); ParseError: S; Output/UTF8/InputFailed: {};
 /// NameAlreadyExists: S(name); InvalidColor: S(name),S(color); InvalidShape/Arrow:
-/// S(name),S(value); VisuallyIdentical: S(name),S(existing),S(color),S(shape_or_arrow), then node:
-/// S(frame),U(0) or relation: U(symmetric),U(1); IdOutOfRange: U(R id),U(max); IdAlreadyInUse: U(R
+/// S(name),S(value);
+/// VisuallyIdenticalNode: S(name),S(existing),S(color),S(shape),S(frame);
+/// VisuallyIdenticalRelation: S(name),S(existing),S(color),S(arrow),U(symmetric 0/1);
+/// IdOutOfRange: U(R id),U(max); IdAlreadyInUse: U(R
 /// id); UnknownType: U(R id),S(type); InvalidSize: U(R id),D(size); InvalidPosition: U(R
 /// id),D(x),D(y); UnknownEndpoint: U(R id),U(R from),U(R to); DuplicateRelation: U(R id),U(R
 /// from),U(R to),S(type); InvalidCycle/DuplicateCycle: L(relation ids); Unknown: {}.
@@ -48,7 +50,8 @@ enum class IssueCode : std::uint8_t {
   InvalidColor,
   InvalidShape,
   InvalidArrow,
-  VisuallyIdentical,
+  VisuallyIdenticalNode,
+  VisuallyIdenticalRelation,
   IdOutOfRange,
   IdAlreadyInUse,
   UnknownType,

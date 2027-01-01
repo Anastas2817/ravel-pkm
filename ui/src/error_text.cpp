@@ -89,12 +89,12 @@ QString FormatControllerIssue(const ravel::app::ControllerIssue& issue) {
     case C::InvalidArrow:
       return Tr("Тип связи «%1»: неизвестный тип наконечника «%2».")
           .arg(Arg(issue, 0), Arg(issue, 1));
-    case C::VisuallyIdentical:
-      if (Flag(issue, 5) != 0) {
-        const QString sym = Flag(issue, 4) != 0 ? Tr("симметричная") : Tr("направленная");
-        return Tr("Тип связи «%1» визуально не отличается от «%2» (цвет %3, наконечник %4, %5).")
-            .arg(Arg(issue, 0), Arg(issue, 1), Arg(issue, 2), Arg(issue, 3), sym);
-      }
+    case C::VisuallyIdenticalRelation: {
+      const QString sym = Flag(issue, 4) != 0 ? Tr("симметричная") : Tr("направленная");
+      return Tr("Тип связи «%1» визуально не отличается от «%2» (цвет %3, наконечник %4, %5).")
+          .arg(Arg(issue, 0), Arg(issue, 1), Arg(issue, 2), Arg(issue, 3), sym);
+    }
+    case C::VisuallyIdenticalNode:
       return Tr("Тип узла «%1» визуально не отличается от «%2» (цвет %3, форма %4, рамка %5).")
           .arg(Arg(issue, 0), Arg(issue, 1), Arg(issue, 2), Arg(issue, 3), Arg(issue, 4));
 
