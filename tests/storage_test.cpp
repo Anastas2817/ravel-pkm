@@ -1194,3 +1194,48 @@ TEST(StorageSave, InvalidUtf8ReturnsError) {
   ASSERT_FALSE(res.has_value());
   EXPECT_EQ(res.error().code, StorageErrorCode::InvalidUTF8);
 }
+
+TEST(StorageLoad, NonArraySectionsAndMalformedElementsReportSchemaErrors) {
+  {
+    std::stringstream ss{R"({
+      "format_version": 4,
+      "node_types": {},
+      "relation_types": "not-array",
+      "nodes": 5,
+      "relations": null,
+      "allowed_cycles": {}
+    })"};
+    const auto res = JsonStorage::Load(ss);
+    ASSERT_FALSE(res.has_value());
+    int non_array = 0;
+    for (const auto& e : res.error()) {
+      if (e.code == StorageErrorCode::NonArray) {
+        ++non_array;
+      }
+    }
+    EXPECT_EQ(non_array, 5);
+  }
+  {
+    std::stringstream ss{R"({
+      "format_version": 4,
+      "node_types": [7, {"name": 1, "color": 2, "shape": 3, "frame_color": 4}],
+      "relation_types": [null, {"name": 1, "color": 2, "arrow": 3, "symmetric": "no", "transitive": 5}],
+      "nodes": ["bad"],
+      "relations": [false],
+      "allowed_cycles": [[1, -2, 3.5, "x"], 42]
+    })"};
+    const auto res = JsonStorage::Load(ss);
+    ASSERT_FALSE(res.has_value());
+    bool saw_non_object = false;
+    bool saw_wrong_type = false;
+    bool saw_non_array = false;
+    for (const auto& e : res.error()) {
+      saw_non_object = saw_non_object || e.code == StorageErrorCode::NonObject;
+      saw_wrong_type = saw_wrong_type || e.code == StorageErrorCode::WrongFieldType;
+      saw_non_array = saw_non_array || e.code == StorageErrorCode::NonArray;
+    }
+    EXPECT_TRUE(saw_non_object);
+    EXPECT_TRUE(saw_wrong_type);
+    EXPECT_TRUE(saw_non_array);
+  }
+}

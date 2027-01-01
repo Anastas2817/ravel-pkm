@@ -751,3 +751,31 @@ TEST_F(ControllerIoTest, ChangeRelationUnknownTypeThrowsThrough) {
 }
 
 }  // namespace
+
+TEST_F(ControllerIoTest, MoveAndReadApisCoverTypeAndRelationViews) {
+  WriteGraphWithOntology(good_path_);
+  ravel::app::Controller c;
+  ASSERT_TRUE(c.Open(good_path_).has_value());
+  ASSERT_TRUE(c.AddNode("a", "nt").has_value());
+  ASSERT_TRUE(c.AddNode("b", "nt").has_value());
+  ASSERT_TRUE(c.AddRelation(0, 1, "rt").has_value());
+
+  const auto nt = c.NodeTypeNames();
+  ASSERT_EQ(nt.size(), 1u);
+  EXPECT_EQ(nt[0], "nt");
+  const auto rt = c.RelationTypeNames();
+  ASSERT_EQ(rt.size(), 1u);
+  EXPECT_EQ(rt[0], "rt");
+  EXPECT_EQ(c.Nodes().size(), 2u);
+  EXPECT_EQ(c.Relations().size(), 1u);
+  EXPECT_TRUE(c.FindNode(0).has_value());
+  EXPECT_FALSE(c.FindNode(99).has_value());
+  EXPECT_TRUE(c.FindRelation(0).has_value());
+  EXPECT_FALSE(c.FindRelation(99).has_value());
+
+  ravel::app::Controller moved(std::move(c));
+  EXPECT_EQ(moved.Nodes().size(), 2u);
+  ravel::app::Controller assigned;
+  assigned = std::move(moved);
+  EXPECT_EQ(assigned.Relations().size(), 1u);
+}
